@@ -1,4 +1,6 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import UniNativeEditor
 import UniNativeCore
 
 struct NapaForum: View {
@@ -11,12 +13,25 @@ struct NapaForum: View {
     @NapaState private var draftTitle = ""
     @NapaState private var draftBody = ""
     @NapaState private var draftHTML = ""
-    @StateObject private var formatting = AuroraFormatting()
+    @StateObject private var formatting = UniEditorFormatting()
     @NapaState private var comment = ""
     @NapaState private var preview = false
     @NapaState private var sort = "latest"
     @NapaState private var filter = "all"
     @NapaState private var replyTarget: ForumComment?
+    @NapaState private var editTarget: ForumPost?
+    @NapaState private var deletePostTarget: ForumPost?
+    @NapaState private var deleteCommentTarget: ForumComment?
+    @NapaState private var confirmDelete = false
+    @NapaState private var importingImage = false
+    @NapaState private var inputMode: EditorInput?
+    @NapaState private var input = ""
+    @NapaState private var editorNotice: String?
+
+    private enum EditorInput: String, Identifiable {
+        case link = "插入链接", markdown = "导入 Markdown"
+        var id: Self { self }
+    }
     private let sorts = [("latest", "最新发布"), ("updated", "最近更新"), ("comments", "最多评论"),
                          ("likes", "最多点赞"), ("favorites", "最多收藏")]
     private let filters = [("all", "全部"), ("mine", "我发布的"), ("favorites", "我收藏的"),
@@ -34,6 +49,7 @@ struct NapaForum: View {
                 NapaIconButton(icon: "home", title: "首页", showTitle: size.width > 870) { actions.navigate(.home) }
                 NapaIconButton(icon: "workspace", title: "我的内容", showTitle: size.width > 920) { actions.navigate(.workspace) }
                 Button("刷新") { session.refreshForum(sort: sort, filter: filter) }.buttonStyle(NapaButtonStyle())
+                    .disabled(session.isUpdatingPost || session.isUploadingPostImage)
             }
         } pane: {
             if composing {
@@ -47,22 +63,64 @@ struct NapaForum: View {
             }
         }
         .onAppear {
-            if let draftKey, let saved = UserDefaults.standard.stringArray(forKey: draftKey), saved.count >= 2 {
-                draftTitle = saved[0]
-                draftBody = saved[1]
-                draftHTML = saved.count > 2 ? saved[2] : ""
-            }
+            restoreNewDraft()
             if startComposer { composing = true }
         }
         .onChange(of: draftTitle) { _, _ in saveDraft() }
         .onChange(of: draftBody) { _, _ in saveDraft() }
         .onChange(of: draftHTML) { _, _ in saveDraft() }
         .onChange(of: session.forumRevision) { _, _ in
-            composing = false
-            draftTitle = ""
-            draftBody = ""
-            draftHTML = ""
-            preview = false
+            let updated = editTarget != nil
+            closeEditor()
+            if !updated {
+                draftTitle = ""
+                draftBody = ""
+                draftHTML = ""
+                saveDraft()
+            }
+        }
+        .confirmationDialog("确认删除？", isPresented: $confirmDelete) {
+            if let post = deletePostTarget {
+                Button("删除帖子", role: .destructive) { session.deletePost(post) }
+            }
+            if let comment = deleteCommentTarget {
+                Button("删除评论", role: .destructive) { session.deleteComment(comment) }
+            }
+        }
+        .fileImporter(isPresented: $importingImage, allowedContentTypes: [.image]) { result in
+            do {
+                guard (UniEditorMarkup.native(draftHTML).map { UniEditorMarkup.imagePaths(in: $0).count } ?? 0) < 9 else {
+                    editorNotice = "每个帖子最多插入 9 张图片。"
+                    return
+                }
+                let attachment = try NapaAttachment(url: result.get(), limit: ChatSession.maximumImageBytes)
+                session.uploadPostImage(attachment.bytes, mime: attachment.mime) { path in
+                    if let path { formatting.insertImage(path: path) }
+                }
+            } catch { editorNotice = error.localizedDescription }
+        }
+        .sheet(item: $inputMode) { mode in
+            VStack(alignment: .leading, spacing: 14) {
+                Text(mode.rawValue).font(.headline)
+                if mode == .link {
+                    TextField("https://", text: $input).textFieldStyle(.roundedBorder)
+                    Text("链接将应用到选中的文字。").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    TextEditor(text: $input).font(.system(.body, design: .monospaced)).frame(minHeight: 180)
+                }
+                HStack {
+                    Spacer()
+                    Button("取消") { inputMode = nil }.keyboardShortcut(.cancelAction)
+                    Button("插入") {
+                        if mode == .link {
+                            if !formatting.setLink(input) { editorNotice = "请先选中文字，并输入有效的 HTTP 或 HTTPS 链接。" }
+                        } else {
+                            formatting.insertMarkdown(input)
+                        }
+                        inputMode = nil
+                    }.keyboardShortcut(.defaultAction).disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }.padding(18).frame(width: 450)
         }
         .onChange(of: session.forumDetail?.post.id) { _, _ in
             comment = ""
@@ -98,6 +156,11 @@ struct NapaForum: View {
                             session.forumDetail?.post.id == post.id ? style.blue : style.line, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .disabled(session.isUpdatingPost)
+                }
+                if session.canLoadMorePosts {
+                    Button("加载更多帖子") { session.loadMorePosts() }.buttonStyle(NapaButtonStyle())
+                        .frame(maxWidth: .infinity)
                 }
             }
             .padding(18)
@@ -117,7 +180,7 @@ struct NapaForum: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    richText(detail.post.contentHtml ?? "", fallback: detail.post.contentText).textSelection(.enabled)
+                    richContent(detail.post.contentHtml ?? "", fallback: detail.post.contentText)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading).napaField(radius: 16)
                     HStack {
                         Button((detail.post.likedByMe == true ? "已点赞 " : "点赞 ") + String(detail.post.likeCount ?? 0)) {
@@ -126,14 +189,36 @@ struct NapaForum: View {
                         Button((detail.post.favoritedByMe == true ? "已收藏 " : "收藏 ") + String(detail.post.favoriteCount ?? 0)) {
                             session.toggleFavorite(detail.post.id)
                         }
+                        if session.mayManageForumContribution(authorID: detail.post.userId) {
+                            Button("编辑帖子") { startEdit(detail.post) }.disabled(session.isUpdatingPost)
+                            Button("删除帖子") {
+                                deleteCommentTarget = nil
+                                deletePostTarget = detail.post
+                                confirmDelete = true
+                            }.disabled(session.isUpdatingPost)
+                        }
                     }
                     .buttonStyle(NapaButtonStyle(height: 32))
                     Text("评论").font(.system(size: 17, weight: .bold))
                     ForEach(detail.comments) { item in
                         NapaPanelSection(item.floorLabel + " " + item.username) {
                             Text(item.content).textSelection(.enabled)
-                            if item.parentCommentId?.isEmpty != false {
-                                Button("回复") { replyTarget = item }.buttonStyle(NapaButtonStyle(height: 28))
+                            if item.isDeleted != true {
+                                HStack {
+                                    if item.parentCommentId?.isEmpty != false {
+                                        Button("回复") { replyTarget = item }
+                                    }
+                                    Button((item.likedByMe == true ? "已点赞 " : "点赞 ") + String(item.likeCount ?? 0)) {
+                                        session.toggleCommentLike(item)
+                                    }
+                                    if session.mayManageForumContribution(authorID: item.userId) {
+                                        Button("删除评论") {
+                                            deletePostTarget = nil
+                                            deleteCommentTarget = item
+                                            confirmDelete = true
+                                        }
+                                    }
+                                }.buttonStyle(NapaButtonStyle(height: 28))
                             }
                         }
                     }
@@ -158,7 +243,7 @@ struct NapaForum: View {
                         .foregroundStyle(style.secondary)
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading).napaField(radius: 18)
                 }
-                if let notice = session.communityNotice { Text(notice).foregroundStyle(style.danger) }
+                if let notice = editorNotice ?? session.communityNotice { Text(notice).foregroundStyle(style.danger) }
             }
             .padding(18)
         }
@@ -179,7 +264,7 @@ struct NapaForum: View {
     }
 
     private func saveDraft() {
-        guard let draftKey else { return }
+        guard editTarget == nil, let draftKey else { return }
         if draftTitle.isEmpty && draftBody.isEmpty {
             UserDefaults.standard.removeObject(forKey: draftKey)
         } else {
@@ -187,52 +272,111 @@ struct NapaForum: View {
         }
     }
 
-    private func richText(_ html: String, fallback: String) -> Text {
-        if let attributed = AuroraRichHTML.native(html),
-           let converted = try? AttributedString(attributed, including: \.appKit) {
-            return Text(converted)
+    private func restoreNewDraft() {
+        let saved = draftKey.flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? []
+        draftTitle = saved.first ?? ""
+        draftBody = saved.dropFirst().first ?? ""
+        draftHTML = saved.dropFirst(2).first ?? ""
+    }
+
+    private func startEdit(_ post: ForumPost) {
+        let html = post.contentHtml ?? ""
+        guard html.isEmpty || UniEditorMarkup.native(html) != nil else {
+            editorNotice = "此帖包含原生编辑器暂无法安全往返的旧格式。"
+            return
         }
-        return Text(fallback)
+        editTarget = post
+        draftTitle = post.title
+        draftHTML = html
+        draftBody = UniEditorMarkup.native(html)?.string ?? post.contentText
+        composing = true
+    }
+
+    private func closeEditor() {
+        composing = false
+        preview = false
+        editorNotice = nil
+        if editTarget != nil {
+            editTarget = nil
+            restoreNewDraft()
+        }
+    }
+
+    private func richContent(_ html: String, fallback: String) -> some View {
+        let document = UniEditorMarkup.native(html)
+        let converted = document.flatMap { try? AttributedString($0, including: \.appKit) }
+        return VStack(alignment: .leading, spacing: 10) {
+            if let converted { Text(converted).textSelection(.enabled) }
+            else { Text(fallback).textSelection(.enabled) }
+            ForEach(document.map(UniEditorMarkup.imagePaths(in:)) ?? [], id: \.self) { path in
+                AuroraServerImage(path: path, endpoint: session.endpoint, size: 250, isPostImage: true)
+            }
+        }
     }
 
     private var editor: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    NapaHeading(title: "发布帖子", subtitle: "写下你的想法")
-                    Button("返回论坛") { composing = false }.buttonStyle(NapaButtonStyle())
+                    NapaHeading(title: editTarget == nil ? "发布帖子" : "编辑帖子", subtitle: "写下你的想法")
+                    Button("返回论坛", action: closeEditor).buttonStyle(NapaButtonStyle())
+                        .disabled(session.isUpdatingPost || session.isUploadingPostImage)
                 }
                 TextField("帖子标题", text: $draftTitle).textFieldStyle(.plain)
                     .font(.system(size: 25, weight: .bold)).padding(13).napaField(radius: 17)
                 HStack {
-                    ForEach(AuroraFormatting.Format.allCases) { format in
+                    ForEach(UniEditorFormatting.Format.allCases) { format in
                         Button(format.label) { formatting.toggle(format) }
                             .buttonStyle(NapaButtonStyle(height: 32, padding: 10))
                             .disabled(preview).help(format.rawValue).accessibilityLabel(format.rawValue)
                     }
+                    Menu("段落") {
+                        ForEach(UniEditorMarkup.Block.allCases) { block in
+                            Button(block.label) { formatting.setBlock(block) }
+                        }
+                    }.disabled(preview)
+                    Menu("插入") {
+                        Button("选择图片") { importingImage = true }
+                        Button("链接") { input = ""; inputMode = .link }
+                        Button("Markdown") { input = ""; inputMode = .markdown }
+                    }.disabled(preview || session.isUploadingPostImage)
+                    Menu("撤销") {
+                        Button("撤销") { formatting.undo() }
+                        Button("重做") { formatting.redo() }
+                    }.disabled(preview)
                     Spacer()
                     Button(preview ? "编辑" : "预览") { preview.toggle() }.buttonStyle(NapaButtonStyle())
+                        .disabled(session.isUploadingPostImage)
                 }
                 if preview {
-                    richText(draftHTML, fallback: draftBody).textSelection(.enabled).padding(14)
+                    richContent(draftHTML, fallback: draftBody).padding(14)
                         .frame(maxWidth: .infinity, minHeight: 240, alignment: .topLeading).napaField(radius: 17)
                 } else {
                     ZStack(alignment: .topLeading) {
                         if draftBody.isEmpty {
                             Text("写下你的内容。").foregroundStyle(style.placeholder).padding(13).allowsHitTesting(false)
                         }
-                        AuroraRichEditor(formatting: formatting, plain: $draftBody, html: $draftHTML).padding(7)
+                        UniRichEditor(formatting: formatting, plain: $draftBody, html: $draftHTML).padding(7)
                     }
                     .frame(minHeight: 240).napaField(radius: 17)
                 }
                 HStack {
                     Text("正文最多 3000 字。").font(.system(size: 13)).foregroundStyle(style.secondary)
                     Spacer()
-                    Button("取消") { composing = false }.buttonStyle(NapaButtonStyle())
-                    Button("发布") { session.publishPost(title: draftTitle, content: draftBody, html: draftHTML) }
-                        .buttonStyle(NapaButtonStyle(fill: .selected))
+                    if session.isUploadingPostImage { ProgressView().controlSize(.small).accessibilityLabel("上传帖子图片") }
+                    Button("取消", action: closeEditor).buttonStyle(NapaButtonStyle())
+                        .disabled(session.isUpdatingPost || session.isUploadingPostImage)
+                    Button(editTarget == nil ? "发布" : "保存") {
+                        if let editTarget {
+                            session.editPost(editTarget, title: draftTitle, content: draftBody, html: draftHTML)
+                        } else {
+                            session.publishPost(title: draftTitle, content: draftBody, html: draftHTML)
+                        }
+                    }
+                    .buttonStyle(NapaButtonStyle(fill: .selected))
+                    .disabled(session.isUpdatingPost || session.isUploadingPostImage)
                 }
-                if let notice = session.communityNotice { Text(notice).foregroundStyle(style.danger) }
+                if let notice = editorNotice ?? session.communityNotice { Text(notice).foregroundStyle(style.danger) }
             }
             .padding(18).frame(maxWidth: 850)
             .frame(maxWidth: .infinity)

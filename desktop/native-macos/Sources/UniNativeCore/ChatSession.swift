@@ -30,6 +30,9 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var loadedProfile: UniProfile?
     @Published public private(set) var communityNotice: String?
     @Published public private(set) var forumRevision = 0
+    @Published public private(set) var canLoadMorePosts = false
+    @Published public private(set) var isUpdatingPost = false
+    @Published public private(set) var isUploadingPostImage = false
     @Published public private(set) var adminSnapshot: AdminSnapshot?
     @Published public private(set) var searchResults: SearchResults?
     @Published public private(set) var roomActivity: String?
@@ -118,6 +121,14 @@ public final class ChatSession: ObservableObject {
     private var creatingRoom = false
     private var seenMessageID: String?
     private var requestedPost: String?
+    private var forumSort = "latest"
+    private var forumFilter = "all"
+    private var forumLimit = 20
+    private var forumPageCache: [String: [ForumPost]] = [:]
+    private var postMutation: (event: String, post: String?)?
+    private var postMutationTimeout: Task<Void, Never>?
+    private var postImageUpload: Task<Void, Never>?
+    private var pendingPostImage: (token: String, completion: (String?) -> Void)?
     private var requestedProfile: String?
     private var knownAvatars: [String: String] = [:]
     private let decoder = JSONDecoder()
@@ -399,7 +410,25 @@ public final class ChatSession: ObservableObject {
 
     public func refreshForum(sort: String = "latest", filter: String = "all") {
         communityNotice = nil
-        emitAuthenticated("get forum posts", payload: ["sort": sort, "filter": filter])
+        if sort != forumSort || filter != forumFilter {
+            forumSort = sort
+            forumFilter = filter
+            forumLimit = 20
+            forumPosts = Array((forumPageCache[sort + ":" + filter] ?? []).prefix(forumLimit))
+            canLoadMorePosts = false
+        }
+        requestForumPage()
+    }
+
+    public func loadMorePosts() {
+        guard canLoadMorePosts, forumLimit < 120 else { return }
+        forumLimit = min(120, forumLimit + 20)
+        canLoadMorePosts = false
+        requestForumPage()
+    }
+
+    private func requestForumPage() {
+        emitAuthenticated("get forum posts", payload: ["sort": forumSort, "filter": forumFilter, "limit": forumLimit])
     }
 
     public func openPost(_ id: String) {
@@ -410,14 +439,100 @@ public final class ChatSession: ObservableObject {
     }
 
     public func publishPost(title: String, content: String, html: String = "") {
+        savePost(id: nil, title: title, content: content, html: html)
+    }
+
+    public func editPost(_ post: ForumPost, title: String, content: String, html: String) {
+        guard mayManageForumContribution(authorID: post.userId) else { return }
+        savePost(id: post.id, title: title, content: content, html: html)
+    }
+
+    public func mayManageForumContribution(authorID: String) -> Bool {
+        guard let user else { return false }
+        return user.id == authorID || user.isAdmin == true
+    }
+
+    public func deletePost(_ post: ForumPost) {
+        guard requestedPost == post.id, mayManageForumContribution(authorID: post.userId),
+              beginPostMutation(event: "forum post deleted", post: post.id) else { return }
+        emitAuthenticated("delete forum post", payload: post.id)
+    }
+
+    public func deleteComment(_ comment: ForumComment) {
+        guard mayManageForumContribution(authorID: comment.userId), comment.isDeleted != true else { return }
+        emitAuthenticated("delete forum comment", payload: comment.id)
+    }
+
+    public func toggleCommentLike(_ comment: ForumComment) {
+        guard comment.isDeleted != true else { return }
+        emitAuthenticated("toggle comment like", payload: comment.id)
+    }
+
+    private func savePost(id: String?, title: String, content: String, html: String) {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              title.utf16.count <= 80, content.utf16.count <= 3000 else {
+              title.utf16.count <= 80, content.utf16.count <= 3000, html.utf16.count <= 60_000 else {
             communityNotice = "请输入标题和正文。标题最多 80 位，正文最多 3000 位。"
             return
         }
+        let event = id == nil ? "forum post created" : "forum post updated"
+        guard beginPostMutation(event: event, post: id) else { return }
+        var payload = ["title": title, "content": content, "contentHtml": html]
+        if let id { payload["postId"] = id }
+        emitAuthenticated(id == nil ? "create forum post" : "update forum post", payload: payload)
+    }
+
+    private func beginPostMutation(event: String, post: String?) -> Bool {
+        guard user != nil, connectionStatus == .connected, !isUpdatingPost, !isUploadingPostImage else { return false }
         communityNotice = nil
-        emitAuthenticated("create forum post", payload: ["title": title, "content": content, "contentHtml": html])
+        isUpdatingPost = true
+        postMutation = (event, post)
+        postMutationTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            self?.finishPostMutation()
+            self?.communityNotice = "服务端未确认帖子操作。请刷新核对结果。"
+        }
+        return true
+    }
+
+    private func finishPostMutation() {
+        postMutationTimeout?.cancel()
+        postMutationTimeout = nil
+        postMutation = nil
+        isUpdatingPost = false
+    }
+
+    public func uploadPostImage(_ data: Data, mime: String, completion: @escaping (String?) -> Void) {
+        guard let token = bearerToken, let endpoint, connectionStatus == .connected,
+              !isUploadingPostImage, !isUpdatingPost, !data.isEmpty, data.count <= Self.maximumImageBytes,
+              MediaUpload.imageTypes.contains(mime) else { completion(nil); return }
+        communityNotice = nil
+        isUploadingPostImage = true
+        let draftToken = UUID().uuidString.lowercased()
+        pendingPostImage = (draftToken, completion)
+        postImageUpload = Task { [weak self] in
+            do {
+                let ticket = try await MediaUpload.ticket(for: data, mime: mime, event: "upload post image",
+                                                          endpoint: endpoint, token: token)
+                guard let self, !Task.isCancelled, bearerToken == token else { return }
+                emitAuthenticated("upload post image", payload: ["base64": ticket, "draftToken": draftToken])
+                try await Task.sleep(for: .seconds(12))
+                finishPostImage(nil, notice: "服务端未确认帖子图片，请重新选择图片后再试。")
+            } catch {
+                guard let self, !Task.isCancelled, bearerToken == token else { return }
+                finishPostImage(nil, notice: (error as? MediaUpload.Failure)?.message ?? "帖子图片上传失败。")
+            }
+        }
+    }
+
+    private func finishPostImage(_ path: String?, notice: String? = nil) {
+        postImageUpload?.cancel()
+        postImageUpload = nil
+        let pending = pendingPostImage
+        pendingPostImage = nil
+        isUploadingPostImage = false
+        if let notice { communityNotice = notice }
+        pending?.completion(path)
     }
 
     public func refreshWorkspace() async {
@@ -838,15 +953,35 @@ public final class ChatSession: ObservableObject {
                 if (0...60).contains(elapsed) { latencyMilliseconds = Int((elapsed * 1000).rounded()) }
             }
         case "forum posts":
-            if let posts: [ForumPost] = decode(data?["posts"]) { forumPosts = posts }
+            guard let sort = data?["sort"] as? String, let filter = data?["filter"] as? String,
+                  let posts: [ForumPost] = decode(data?["posts"]) else { return }
+            forumPageCache[sort + ":" + filter] = posts
+            guard sort == forumSort, filter == forumFilter else { return }
+            forumPosts = Array(posts.prefix(forumLimit))
+            canLoadMorePosts = posts.count >= forumLimit && forumLimit < 120
+        case "post image uploaded":
+            guard let image = data?["image"] as? [String: Any],
+                  let pendingPostImage, image["draftToken"] as? String == pendingPostImage.token,
+                  let path = image["url"] as? String else { return }
+            finishPostImage(path)
+        case "forum post deleted":
+            guard let id = data?["postId"] as? String else { return }
+            if requestedPost == id {
+                requestedPost = nil
+                forumDetail = nil
+            }
+            if postMutation?.event == name, postMutation?.post == id { finishPostMutation() }
         case "forum post detail", "forum post updated", "forum post created":
             guard let thread: ForumThread = decode(payload) else { return }
             if name == "forum post created" {
                 requestedPost = thread.post.id
-                forumRevision += 1
                 emitAuthenticated("get forum post", payload: thread.post.id)
             }
             if thread.post.id == requestedPost { forumDetail = thread }
+            if let mutation = postMutation, mutation.event == name, mutation.post == nil || mutation.post == thread.post.id {
+                finishPostMutation()
+                forumRevision += 1
+            }
         case "user profile":
             if let profile: UniProfile = decode(data?["profile"]), profile.id == requestedProfile {
                 loadedProfile = profile
@@ -875,7 +1010,11 @@ public final class ChatSession: ObservableObject {
             searchResults = decode(payload)
         case "admin dashboard":
             if user?.isAdmin == true { adminSnapshot = decode(payload) }
-        case "forum error", "profileError", "profileNotice", "admin error":
+        case "forum error":
+            if isUpdatingPost { finishPostMutation() }
+            if isUploadingPostImage { finishPostImage(nil) }
+            communityNotice = payload as? String
+        case "profileError", "profileNotice", "admin error":
             communityNotice = payload as? String
         default: break
         }
@@ -985,6 +1124,13 @@ public final class ChatSession: ObservableObject {
         stickers = nil
         bulletins = []
         forumPosts = []
+        forumPageCache = [:]
+        forumSort = "latest"
+        forumFilter = "all"
+        forumLimit = 20
+        canLoadMorePosts = false
+        finishPostMutation()
+        finishPostImage(nil)
         forumDetail = nil
         loadedProfile = nil
         communityNotice = nil

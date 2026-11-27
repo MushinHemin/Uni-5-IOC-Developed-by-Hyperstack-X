@@ -91,6 +91,7 @@ struct AuroraServerImage: View {
     let path: String
     let endpoint: ServerAddress?
     var size: CGFloat = 72
+    var isPostImage = false
     @NapaState private var image: NSImage?
     private static let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
@@ -101,9 +102,10 @@ struct AuroraServerImage: View {
     var body: some View {
         Group {
             if let image {
-                Image(nsImage: image).resizable().scaledToFit().accessibilityLabel("表情")
+                Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(isPostImage ? "帖子图片" : "表情")
             } else {
-                NapaIcon(name: "sticker", size: 22).accessibilityLabel("表情预览")
+                NapaIcon(name: isPostImage ? "photo" : "sticker", size: 22)
+                    .accessibilityLabel(isPostImage ? "帖子图片预览" : "表情预览")
             }
         }
         .frame(width: size, height: size)
@@ -112,11 +114,11 @@ struct AuroraServerImage: View {
             let key = (endpoint.origin + path) as NSString
             if let cached = Self.cache.object(forKey: key) {
                 image = cached
-            } else if let data = await ServerAsset.image(path, from: endpoint), !Task.isCancelled,
+            } else if let data = await ServerAsset.image(path, from: endpoint, limit: isPostImage ? ChatSession.maximumImageBytes : 2 * 1024 * 1024), !Task.isCancelled,
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                           kCGImageSourceCreateThumbnailFromImageAlways: true,
-                          kCGImageSourceThumbnailMaxPixelSize: 300
+                          kCGImageSourceThumbnailMaxPixelSize: isPostImage ? 850 : 300
                       ] as CFDictionary) {
                 let preview = NSImage(cgImage: thumbnail, size: .init(width: thumbnail.width, height: thumbnail.height))
                 Self.cache.setObject(preview, forKey: key, cost: thumbnail.width * thumbnail.height * 4)

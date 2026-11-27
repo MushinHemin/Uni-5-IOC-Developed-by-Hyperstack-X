@@ -111,6 +111,9 @@ public struct ForumComment: Decodable, Identifiable {
     public let content: String
     public let floorLabel: String
     public let parentCommentId: String?
+    public let isDeleted: Bool?
+    public let likeCount: Int?
+    public let likedByMe: Bool?
     public let createdAt: String
 }
 

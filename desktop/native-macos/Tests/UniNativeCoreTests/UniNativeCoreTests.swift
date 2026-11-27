@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Testing
+import UniNativeEditor
 @testable import UniNativeCore
 
 struct UniNativeCoreTests {
@@ -38,6 +39,34 @@ struct UniNativeCoreTests {
         #expect(id == 16)
         #expect((result.first as? [String: Bool])?["ok"] == true)
         #expect(throws: WireError.self) { try SocketWire.decode("43[]") }
+    }
+
+    @Test @MainActor
+    func testEditorProducesWebMarkupAndRejectsUnsafeResources() throws {
+        let document = UniEditorMarkup.importMarkdown("""
+        # 中文标题 🌊
+        > 一段 **加粗** 和 `代码`
+        1. 第一项
+        2. [下一项](https://example.org/doc)
+        """)
+        let html = UniEditorMarkup.encode(document)
+        #expect(html.contains("<h2>中文标题 🌊</h2>"))
+        #expect(html.contains("<blockquote>"))
+        #expect(html.contains("<strong>加粗</strong>"))
+        #expect(html.contains("<code>代码</code>"))
+        #expect(html.contains("<ol><li>第一项</li><li>"))
+        #expect(html.contains("href=\"https://example.org/doc\""))
+        let restored = try #require(UniEditorMarkup.native(html))
+        #expect(restored.string == document.string)
+        #expect(UniEditorMarkup.encode(restored) == html)
+        #expect(UniEditorMarkup.safeLink("javascript:alert(1)") == nil)
+        #expect(UniEditorMarkup.safeLink("https://user@example.org") == nil)
+        #expect(UniEditorMarkup.native("<script>bad()</script>") == nil)
+        #expect(UniEditorMarkup.native("<!DOCTYPE body SYSTEM 'file:///tmp/private'><p>text</p>") == nil)
+        let assets = try #require(UniEditorMarkup.native("<p>测试<img src=\"/uploads/post-images/post_123.png\"><img src=\"https://example.org/a.png\"></p>"))
+        #expect(UniEditorMarkup.imagePaths(in: assets) == ["/uploads/post-images/post_123.png"])
+        #expect(UniEditorMarkup.encode(assets).contains("post_123.png"))
+        #expect(!UniEditorMarkup.encode(assets).contains("example.org"))
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"] != nil))
@@ -198,6 +227,35 @@ struct UniNativeCoreTests {
         reader.search(headline)
         try await eventually("query hits existing post") {
             reader.searchResults?.results.contains { $0.targetId == post.id } == true
+        }
+
+        let comment = try #require(reader.forumDetail?.comments.first)
+        reader.toggleCommentLike(comment)
+        try await eventually("confirmed comment like") { reader.forumDetail?.comments.first?.likedByMe == true }
+        reader.deleteComment(comment)
+        try await eventually("comment deletion received over Socket.IO") {
+            !reader.forumDetail!.comments.contains { $0.id == comment.id && $0.isDeleted != true }
+        }
+
+        let bytes = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP438DwHwAGgAJ/EEwb4QAAAABJRU5ErkJggg=="))
+        var uploadedPath: String?
+        author.uploadPostImage(bytes, mime: "image/png") { uploadedPath = $0 }
+        try await eventually("HTTP upload and scoped Socket.IO image confirmation") { uploadedPath != nil }
+        let path = try #require(uploadedPath)
+        #expect(UniEditorMarkup.isImagePath(path))
+        #expect(await ServerAsset.image(path, from: endpoint) == bytes)
+        #expect(!reader.mayManageForumContribution(authorID: post.userId))
+        reader.editPost(post, title: "拒绝未授权编辑", content: "原文仍保留", html: "<p>原文仍保留</p>")
+        let updated = headline + " 已编辑"
+        author.editPost(post, title: updated, content: "新正文", html: "<h2>新正文</h2><p><img src=\"\(path)\"></p>")
+        try await eventually("author update and subscribed reader receive server copy") {
+            author.forumDetail?.post.title == updated && reader.forumDetail?.post.title == updated
+        }
+        #expect(reader.forumDetail?.post.contentHtml?.contains(path) == true)
+        author.deletePost(post)
+        try await eventually("authoritative deletion reaches both views") {
+            author.forumDetail == nil && reader.forumDetail == nil &&
+                !reader.forumPosts.contains { $0.id == post.id }
         }
     }
 
