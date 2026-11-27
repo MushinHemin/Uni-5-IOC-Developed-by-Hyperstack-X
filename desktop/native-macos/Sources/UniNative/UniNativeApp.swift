@@ -185,6 +185,19 @@ struct NapaWindow: View {
     }
 
     private var watchedScene: some View {
+        notificationScene
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name.uniOpenSettings)) { _ in show(.settings) }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name.uniOpenSearch)) { _ in
+                if session.user != nil { show(.search) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in session.willSleep() }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in session.didWake() }
+    }
+
+    private var notificationScene: some View {
         visualScene
             .onChange(of: max(session.unreadNotices, session.unreadChat)) { _, count in
                 NSApp.dockTile.badgeLabel = count > 0 ? (count > 99 ? "99+" : String(count)) : nil
@@ -198,15 +211,6 @@ struct NapaWindow: View {
             .onChange(of: appDelegate.pendingNotice, initial: true) { _, _ in deliverPendingNotice() }
             .onChange(of: session.user?.id) { _, _ in deliverPendingNotice() }
             .onChange(of: session.targets.count) { _, _ in deliverPendingNotice() }
-            .onReceive(NotificationCenter.default.publisher(for: .uniOpenSettings)) { _ in show(.settings) }
-            .onReceive(NotificationCenter.default.publisher(for: .uniOpenSearch)) { _ in
-                if session.user != nil { show(.search) }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in session.willSleep() }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in session.didWake() }
     }
 
     private func authorizeNotifications() async {
