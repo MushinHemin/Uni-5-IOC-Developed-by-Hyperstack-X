@@ -23,7 +23,7 @@ struct AuroraAppearancePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 5) {
-                Text("Uni Glass Engine 1.0").font(.system(size: 20, weight: .semibold))
+                Text("Uni Glass Engine \(GlassRenderer.version)").font(.system(size: 20, weight: .semibold))
                 Text("Powered by Metal")
                 Text("Developed by Hyperstack X")
             }

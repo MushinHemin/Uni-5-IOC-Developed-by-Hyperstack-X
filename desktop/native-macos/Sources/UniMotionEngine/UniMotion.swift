@@ -1,6 +1,8 @@
 import SwiftUI
 
 public struct UniMotion: Equatable, Sendable {
+    public static let version = "1.1"
+
     public var speed: Double
     public var elasticity: Double
     public var reduced: Bool
@@ -16,6 +18,11 @@ public struct UniMotion: Equatable, Sendable {
     public var press: Animation? { reduced ? nil : .timingCurve(0.2, 0.78, 0.2, 1, duration: 0.14 / speed) }
     public var material: Animation? { reduced ? nil : .timingCurve(0.2, 0.78, 0.2, 1, duration: 0.38 / speed) }
     public var spring: Animation? { reduced ? nil : .spring(response: 0.42 / speed, dampingFraction: 0.96 - elasticity * 0.36) }
+
+    public var mediaZoom: Animation? {
+        reduced ? nil : .interactiveSpring(response: 0.28 / speed, dampingFraction: 0.96 - elasticity * 0.26,
+                                            blendDuration: 0.10 / speed)
+    }
 
     public var page: AnyTransition {
         reduced ? .identity : .asymmetric(

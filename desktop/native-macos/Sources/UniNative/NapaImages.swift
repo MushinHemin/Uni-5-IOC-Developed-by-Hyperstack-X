@@ -131,6 +131,7 @@ struct AuroraServerImage: View {
 struct FidelityImageViewer: View {
     let content: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.napa) private var style
     @NapaState private var zoom = 1.0
     @GestureState private var pinch = 1.0
     @NapaState private var source: Data?
@@ -142,10 +143,10 @@ struct FidelityImageViewer: View {
             HStack(spacing: 12) {
                 Text("图片预览").font(.headline)
                 Spacer()
-                Button { zoom = max(1, zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
+                Button { setZoom(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
                     .accessibilityLabel("缩小")
-                Button("\(Int(zoom * 100))%") { zoom = 1 }.help("恢复适合窗口")
-                Button { zoom = min(5, zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
+                Button("\(Int(zoom * 100))%") { setZoom(1) }.help("恢复适合窗口")
+                Button { setZoom(zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
                     .accessibilityLabel("放大")
                 Button("保存原图", action: save).disabled(source == nil)
                 Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -182,6 +183,10 @@ struct FidelityImageViewer: View {
             source = data
             original = decoded
         }
+    }
+
+    private func setZoom(_ value: Double) {
+        withAnimation(style.motion.mediaZoom) { zoom = min(5, max(1, value)) }
     }
 
     private func save() {

@@ -81,6 +81,9 @@ public final class GlassLayerView: NSView {
     fileprivate var uniforms: GlassUniforms?
     private var qualityScale: Double = 1
     private var backingSize = CGSize.zero
+    private var backingScale: CGFloat = 0
+    fileprivate private(set) var needsDrawing = false
+    fileprivate private(set) var isRendering = false
 
     fileprivate init(renderer: GlassRenderer) {
         self.renderer = renderer
@@ -103,6 +106,7 @@ public final class GlassLayerView: NSView {
         if uniforms == value && qualityScale == scale { return }
         uniforms = value
         qualityScale = scale
+        needsDrawing = true
         resizeAndSchedule()
     }
 
@@ -113,6 +117,7 @@ public final class GlassLayerView: NSView {
 
     override public func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        needsDrawing = true
         resizeAndSchedule()
     }
 
@@ -125,17 +130,31 @@ public final class GlassLayerView: NSView {
         guard let window, uniforms != nil, bounds.width > 0, bounds.height > 0 else { return }
         let scale = window.backingScaleFactor * qualityScale
         let size = CGSize(width: min(4096, ceil(bounds.width * scale)), height: min(4096, ceil(bounds.height * scale)))
-        if backingSize != size {
+        if backingSize != size || backingScale != window.backingScaleFactor {
             backingSize = size
-            surfaceLayer.contentsScale = window.backingScaleFactor
+            backingScale = window.backingScaleFactor
+            surfaceLayer.contentsScale = backingScale
             surfaceLayer.drawableSize = size
+            needsDrawing = true
         }
-        renderer.invalidate(self)
+        if needsDrawing && !isRendering { renderer.invalidate(self) }
+    }
+
+    fileprivate func didScheduleDrawing() {
+        needsDrawing = false
+        isRendering = true
+    }
+
+    fileprivate func didFinishDrawing() {
+        isRendering = false
+        if needsDrawing && window != nil { renderer.invalidate(self) }
     }
 }
 
 @MainActor
 public final class GlassRenderer {
+    public static let version = "1.1"
+
     public struct Timing: Sendable {
         public let millisecond: Double
         public let surfaces: Int
@@ -207,10 +226,11 @@ public final class GlassRenderer {
         let layers = pending.allObjects
         pending.removeAllObjects()
         guard !layers.isEmpty, let buffer = queue.makeCommandBuffer() else { return }
-        var count = 0
+        var submitted: [GlassLayerView] = []
         var pixels = 0
         for view in layers {
-            guard view.window != nil, !view.isHiddenOrHasHiddenAncestor, var uniforms = view.uniforms,
+            guard view.needsDrawing, !view.isRendering, view.window != nil, !view.isHiddenOrHasHiddenAncestor,
+                  var uniforms = view.uniforms,
                   let drawable = view.surfaceLayer.nextDrawable() else { continue }
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = drawable.texture
@@ -223,20 +243,21 @@ public final class GlassRenderer {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
             buffer.present(drawable)
-            count += 1
+            view.didScheduleDrawing()
+            submitted.append(view)
             pixels += drawable.texture.width * drawable.texture.height
         }
-        guard count > 0 else { return }
-        if recordsTiming {
-            let measuredCount = count
-            let measuredPixels = pixels
-            buffer.addCompletedHandler { [weak self] command in
-                let elapsed = (command.gpuEndTime - command.gpuStartTime) * 1000
-                guard command.status == .completed && elapsed > 0 else { return }
-                Task { @MainActor in
-                    guard let self, self.timings.count < 5000 else { return }
-                    self.timings.append(Timing(millisecond: elapsed, surfaces: measuredCount, pixels: measuredPixels))
-                }
+        guard !submitted.isEmpty else { return }
+        let views = submitted
+        let measuredPixels = pixels
+        let measure = recordsTiming
+        buffer.addCompletedHandler { [weak self] command in
+            let elapsed = (command.gpuEndTime - command.gpuStartTime) * 1000
+            let record = measure && command.status == .completed && elapsed > 0
+            Task { @MainActor in
+                views.forEach { $0.didFinishDrawing() }
+                guard record, let self, self.timings.count < 5000 else { return }
+                self.timings.append(Timing(millisecond: elapsed, surfaces: views.count, pixels: measuredPixels))
             }
         }
         buffer.commit()
