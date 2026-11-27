@@ -10,18 +10,62 @@ struct UniNativeApp: App {
 
     var body: some Scene {
         Window("Uni 5.6 Napa Valley", id: "uni-main") {
-            NapaWindow(session: session)
+            NapaWindow(session: session, appDelegate: appDelegate)
                 .frame(minWidth: 720, minHeight: 500)
                 .ignoresSafeArea(.container, edges: .top)
                 .background(WindowConfiguration())
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 740)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Uni 设置…") { NotificationCenter.default.post(name: .uniOpenSettings, object: nil) }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
+            CommandMenu("Uni") {
+                Button("搜索 Uni…") { NotificationCenter.default.post(name: .uniOpenSearch, object: nil) }
+                    .keyboardShortcut("f", modifiers: .command)
+            }
+        }
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, ObservableObject {
+    struct NoticeRoute: Equatable {
+        let noticeID: String
+        let userID: String
+        let origin: String
+        let type: String
+        let target: String
+    }
+
+    @Published var pendingNotice: NoticeRoute?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let request = response.notification.request
+        let payload = request.content.userInfo
+        guard let userID = payload["identity"] as? String, let origin = payload["server"] as? String,
+              let type = payload["type"] as? String, let target = payload["target"] as? String else { return }
+        let route = NoticeRoute(noticeID: request.identifier, userID: userID, origin: origin, type: type, target: target)
+        await MainActor.run {
+            pendingNotice = route
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+}
+
+private extension Notification.Name {
+    static let uniOpenSettings = Self("UniNative.openSettings")
+    static let uniOpenSearch = Self("UniNative.openSearch")
 }
 
 private struct WindowConfiguration: NSViewRepresentable {
@@ -66,6 +110,7 @@ struct NapaActions {
 
 struct NapaWindow: View {
     @ObservedObject var session: ChatSession
+    @ObservedObject var appDelegate: AppDelegate
     @StateObject private var connectionWatch = MacConnectionWatch()
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.accessibilityReduceTransparency) private var systemTransparency
@@ -88,6 +133,7 @@ struct NapaWindow: View {
     @NapaState private var overlay: NapaOverlay?
     @NapaState private var status: String?
     @NapaState private var searchText = ""
+    @NapaState private var requestedChatMessage: String?
     @NapaState private var confirmSwitch = false
     @NapaState private var showcaseEditor = false
     @NapaState private var transientTheme: NapaTheme?
@@ -146,8 +192,15 @@ struct NapaWindow: View {
             .onChange(of: desktopNotices) { _, enabled in
                 if enabled { Task { await authorizeNotifications() } }
             }
-            .onChange(of: session.incomingNotice?.id) { _, id in
-                if let id { notifyInBackground(id) }
+            .onChange(of: session.incomingNotice?.id) { _, _ in
+                if let item = session.incomingNotice { notifyInBackground(item) }
+            }
+            .onChange(of: appDelegate.pendingNotice, initial: true) { _, _ in deliverPendingNotice() }
+            .onChange(of: session.user?.id) { _, _ in deliverPendingNotice() }
+            .onChange(of: session.targets.count) { _, _ in deliverPendingNotice() }
+            .onReceive(NotificationCenter.default.publisher(for: .uniOpenSettings)) { _ in show(.settings) }
+            .onReceive(NotificationCenter.default.publisher(for: .uniOpenSearch)) { _ in
+                if session.user != nil { show(.search) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -161,12 +214,28 @@ struct NapaWindow: View {
         if !allowed { desktopNotices = false }
     }
 
-    private func notifyInBackground(_ id: String) {
-        guard desktopNotices, !NSApp.isActive else { return }
+    private func deliverPendingNotice() {
+        guard let route = appDelegate.pendingNotice, let identity = session.user,
+              let endpoint = session.endpoint else { return }
+        guard route.userID == identity.id, route.origin == endpoint.origin else {
+            appDelegate.pendingNotice = nil
+            return
+        }
+        if route.type == "chat" && session.targets.isEmpty { return }
+        appDelegate.pendingNotice = nil
+        session.markNotificationRead(route.noticeID)
+        if route.target.isEmpty || route.type.isEmpty { show(.notices) }
+        else { jump(type: route.type, id: route.target) }
+    }
+
+    private func notifyInBackground(_ item: UniNotice) {
+        guard desktopNotices, !NSApp.isActive, let identity = session.user, let endpoint = session.endpoint else { return }
         let content = UNMutableNotificationContent()
         content.title = "Uni 5.6 Napa Valley"
         content.body = "收到一条新通知"
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil),
+        content.userInfo = ["identity": identity.id, "server": endpoint.origin,
+                            "type": item.targetType ?? "", "target": item.targetId ?? ""]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: item.id, content: content, trigger: nil),
                                                withCompletionHandler: nil)
     }
 
@@ -238,7 +307,7 @@ struct NapaWindow: View {
             case .lobby:
                 NapaLobby(session: session, actions: actions, size: stage)
             case .chat:
-                NapaChat(session: session, actions: actions, size: stage, leave: leaveChat)
+                NapaChat(session: session, actions: actions, size: stage, requestedMessage: requestedChatMessage, leave: leaveChat)
             case .forum:
                 NapaForum(session: session, actions: actions, size: stage, startComposer: showcaseEditor)
             case .workspace:
@@ -305,8 +374,9 @@ struct NapaWindow: View {
     }
 
     private func openChat(_ target: ChatTarget) {
+        requestedChatMessage = nil
         withAnimation(style.fast) { overlay = nil }
-        session.open(target)
+        if session.selection?.id != target.id || session.room == nil { session.open(target) }
     }
 
     private func leaveChat(_ destination: NapaPage) {
@@ -327,13 +397,15 @@ struct NapaWindow: View {
                                 keychain: useKeychain, switchAccount: switchAccount, openProfile: actions.profile, openNetwork: { show(.network) },
                                 openAppearance: { show(.appearance) })
             case .notices:
-                NapaNotifications(session: session, open: jump)
+                NapaNotifications(session: session, open: { jump(type: $0, id: $1) })
             case .bulletins:
                 NapaBulletins(session: session)
             case .profile:
                 NapaProfile(session: session, openChat: openChat)
             case .search:
-                NapaSearch(session: session, query: $searchText, open: jump)
+                NapaSearch(session: session, query: $searchText) { item in
+                    jump(type: item.targetType, id: item.targetId, message: item.type == "message" ? item.sourceID : nil)
+                }
             case .network:
                 AuroraNetworkPanel(session: session, address: resolvedServer)
             case .appearance:
@@ -383,7 +455,7 @@ struct NapaWindow: View {
         }
     }
 
-    private func jump(type: String, id: String) {
+    private func jump(type: String, id: String, message: String? = nil) {
         guard !id.isEmpty else { return }
         switch type {
         case "post":
@@ -394,7 +466,10 @@ struct NapaWindow: View {
         case "announcement", "bulletin": show(.bulletins)
         case "chat":
             let peer = id.hasPrefix("dm:") ? id.split(separator: ":").dropFirst().map(String.init).first { $0 != session.user?.id } : id
-            if let target = session.targets.first(where: { $0.serverID == peer }) { openChat(target) }
+            if let target = session.targets.first(where: { $0.serverID == peer }) {
+                openChat(target)
+                requestedChatMessage = message
+            } else { show(.notices) }
         default: break
         }
     }

@@ -9,6 +9,7 @@ struct NapaChat: View {
     @ObservedObject var session: ChatSession
     let actions: NapaActions
     let size: CGSize
+    let requestedMessage: String?
     let leave: (NapaPage) -> Void
     @NapaState private var draft = ""
     @NapaState private var lastVisible: String?
@@ -20,6 +21,9 @@ struct NapaChat: View {
     @NapaState private var attachments: [NapaAttachment] = []
     @NapaState private var viewingImage: UniMessage?
     @NapaState private var jumpTarget: String?
+    @NapaState private var searchingHistory = false
+    @NapaState private var searchRemaining = 0
+    @NapaState private var searchNotice: String?
     @NapaState private var confirmingDiscard = false
     @StateObject private var voice = FidelityVoice()
     @NapaState private var selectingFile = false
@@ -36,7 +40,7 @@ struct NapaChat: View {
                     header
                     NapaRule()
                     thread
-                    if let notice = attachmentNotice ?? voice.notice ?? session.chatNotice {
+                    if let notice = attachmentNotice ?? voice.notice ?? searchNotice ?? session.chatNotice {
                         Text(notice).font(.system(size: 13)).foregroundStyle(style.danger)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
                     }
@@ -271,10 +275,19 @@ struct NapaChat: View {
             }
             #endif
             .task(id: session.room?.id) {
-                if session.messages.count > 3 {
+                if requestedMessage == nil && session.messages.count > 3 {
                     try? await Task.sleep(for: .milliseconds(100))
                     proxy.scrollTo("thread-end", anchor: .bottom)
                 }
+            }
+            .task(id: (session.room?.id ?? "") + (requestedMessage ?? "")) {
+                searchingHistory = requestedMessage != nil
+                searchRemaining = 5
+                searchNotice = nil
+                locateRequestedMessage()
+            }
+            .onChange(of: session.isLoadingOlder) { _, isLoading in
+                if !isLoading && searchingHistory { locateRequestedMessage() }
             }
             .onChange(of: jumpTarget) { _, target in
                 guard let target else { return }
@@ -298,6 +311,35 @@ struct NapaChat: View {
                 }
             }
         }
+    }
+
+    private func locateRequestedMessage() {
+        guard let requestedMessage, session.room != nil, !session.isLoadingOlder else { return }
+        if session.messages.contains(where: { $0.id == requestedMessage }) {
+            searchingHistory = false
+            jumpTarget = requestedMessage
+        } else if searchRemaining > 0 && session.canLoadOlder {
+            searchRemaining -= 1
+            session.loadOlder()
+        } else {
+            searchingHistory = false
+            searchNotice = "未能定位到这条消息。可以加载更早的会话历史。"
+        }
+    }
+
+    private static let urlDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    private func linkedText(_ plain: String) -> AttributedString {
+        var text = AttributedString(plain)
+        let matches = Self.urlDetector?.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) ?? []
+        for match in matches {
+            guard let url = match.url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+                  let range = Range(match.range, in: text) else { continue }
+            text[range].link = url
+        }
+        return text
     }
 
     private func markVisibleRead() {
@@ -359,7 +401,7 @@ struct NapaChat: View {
                 .buttonStyle(NapaButtonStyle(height: 32))
                 .accessibilityLabel(voice.playingID == message.id ? "停止播放语音" : "播放语音")
             } else {
-                Text(quotedParts(message.text)?.body ?? message.text)
+                Text(linkedText(quotedParts(message.text)?.body ?? message.text))
                     .font(.system(size: 16)).lineSpacing(4).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }

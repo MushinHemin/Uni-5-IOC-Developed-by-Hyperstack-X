@@ -290,7 +290,7 @@ struct NapaSearch: View {
     @Environment(\.napa) private var style
     @ObservedObject var session: ChatSession
     @Binding var query: String
-    let open: (String, String) -> Void
+    let open: (SearchResults.Item) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -304,7 +304,7 @@ struct NapaSearch: View {
                     NapaPanelSection(item.title) {
                         Text(item.summary).foregroundStyle(style.secondary)
                         if ["post", "user", "chat", "announcement", "bulletin"].contains(item.targetType) {
-                            Button("打开") { open(item.targetType, item.targetId) }.buttonStyle(NapaButtonStyle(height: 29))
+                            Button("打开") { open(item) }.buttonStyle(NapaButtonStyle(height: 29))
                         }
                     }
                 }
