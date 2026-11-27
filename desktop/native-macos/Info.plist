@@ -9,8 +9,10 @@
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>Uni Native</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.2.0</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleIconFile</key><string>Uni.icns</string>
+  <key>UniDefaultServer</key><string>https://renewed-slang-defraud.ngrok-free.dev</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSAppTransportSecurity</key>
   <dict>

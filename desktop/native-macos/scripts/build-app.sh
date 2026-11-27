@@ -12,13 +12,24 @@ if [[ -e "$app" || -L "$app" ]]; then
 fi
 
 cd "$project"
-swift build --arch arm64 --configuration release --product UniNative >&2
-bin="$(swift build --arch arm64 --configuration release --show-bin-path)/UniNative"
+configuration="${UNI_BUILD_CONFIGURATION:-release}"
+swift build --arch arm64 --configuration "$configuration" --product UniNative >&2
+bin="$(swift build --arch arm64 --configuration "$configuration" --show-bin-path)/UniNative"
 staging="$(mktemp -d "$destination/.uni-native.XXXXXX")"
 trap 'rm -rf -- "$staging"' EXIT
 bundle="$staging/Uni Native.app"
 
-mkdir -p "$bundle/Contents/MacOS"
+resources="$bundle/Contents/Resources"
+mkdir -p "$bundle/Contents/MacOS" "$resources"
+cp "$project"/Assets/*.png "$resources/"
+install -m 644 "$project/../../public/assets/backgrounds/sonoma.jpg" "$resources/sonoma.jpg"
+iconset="$staging/Uni.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$resources/brand.png" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+  sips -z "$((size * 2))" "$((size * 2))" "$resources/brand.png" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$resources/Uni.icns"
 install -m 755 "$bin" "$bundle/Contents/MacOS/UniNative"
 install -m 644 "$project/Info.plist" "$bundle/Contents/Info.plist"
 plutil -lint "$bundle/Contents/Info.plist" >&2
