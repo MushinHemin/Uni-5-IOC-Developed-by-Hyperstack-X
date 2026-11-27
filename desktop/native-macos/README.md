@@ -1,8 +1,17 @@
-# Uni Native 0.2.0 · Visual Convergence
+# Uni Native 0.3.0 · Aurora
 
 原生 macOS 客户端沿用 Uni 5.6 Napa Valley Web 的 Sonoma 壁纸、原始 U 标识和图标路径。SwiftUI 与 AppKit 实现窗口、可访问控件及交互，首页三张卡片使用原 Web 算法的 Metal 实现，其他材质由系统材质、壁纸采样、描边和半透明层合成。应用从 Finder 独立启动，实际登录及通信需要 Uni 5.6 服务端。最低构建目标为 macOS 14，系统 Liquid Glass 控件在 macOS 26 起启用。
 
 默认连接目标来自原工作树本机部署配置的非回环 `ALLOWED_ORIGINS`，经 Info.plist 的 `UniDefaultServer` 写入。可在「账户与设置 → 高级设置 → 自定义服务器」覆盖。远端使用 HTTPS 和系统证书校验，本机测试允许数字回环 HTTP。旧连接设置和密码钥匙串服务名继续沿用。
+
+## Aurora
+
+默认连接目标沿用本机部署配置。诊断支持 HTTPS、Engine.IO 和 Socket.IO 分阶段检查；短时中断通过带抖动的指数退避建立新连接，同源重新认证后读取原会话历史。macOS 网络变化及睡眠/唤醒由客户端监听。
+
+Aurora 把 Metal 玻璃和动效拆成独立模块，并增加六种材质、质量等级、外观参数工作台。技术细节见 [Aurora 引擎说明](Aurora-Engine.md)。聊天加入剪贴板图片、表情目录、服务端确认的已读和 Dock 未读数。原生编辑器支持基础富文本格式。
+
+基准脚本可以独立运行在隔离服务。发布包不提供测试入口。启动前请按需要选择运行时长和数据目录。
+
 
 ## 0.2.0 范围
 
