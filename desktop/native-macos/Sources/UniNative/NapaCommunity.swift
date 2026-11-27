@@ -324,33 +324,11 @@ struct NapaForum: View {
                 }
                 TextField("帖子标题", text: $draftTitle).textFieldStyle(.plain)
                     .font(.system(size: 25, weight: .bold)).padding(13).napaField(radius: 17)
-                HStack {
-                    ForEach(UniEditorFormatting.Format.allCases) { format in
-                        Button(format.label) { formatting.toggle(format) }
-                            .buttonStyle(NapaButtonStyle(height: 32, padding: 10))
-                            .disabled(preview).help(format.rawValue).accessibilityLabel(format.rawValue)
-                    }
-                    Menu("段落") {
-                        ForEach(UniEditorMarkup.Block.allCases) { block in
-                            Button(block.label) { formatting.setBlock(block) }
-                        }
-                    }.disabled(preview)
-                    Menu("插入") {
-                        Button("选择图片") { importingImage = true }
-                        Button("链接") { input = ""; inputMode = .link }
-                        Button("Markdown") { input = ""; inputMode = .markdown }
-                    }.disabled(preview || session.isUploadingPostImage)
-                    Menu("撤销") {
-                        Button("撤销") { formatting.undo() }
-                        Button("重做") { formatting.redo() }
-                    }.disabled(preview)
-                    Spacer()
-                    Button(preview ? "编辑" : "预览") { preview.toggle() }.buttonStyle(NapaButtonStyle())
-                        .disabled(session.isUploadingPostImage)
-                }
+                editorToolbar
                 if preview {
                     richContent(draftHTML, fallback: draftBody).padding(14)
-                        .frame(maxWidth: .infinity, minHeight: 240, alignment: .topLeading).napaField(radius: 17)
+                        .frame(maxWidth: .infinity, minHeight: 240, alignment: .topLeading)
+                        .background(editorCanvas, in: RoundedRectangle(cornerRadius: 17))
                 } else {
                     ZStack(alignment: .topLeading) {
                         if draftBody.isEmpty {
@@ -358,7 +336,7 @@ struct NapaForum: View {
                         }
                         UniRichEditor(formatting: formatting, plain: $draftBody, html: $draftHTML).padding(7)
                     }
-                    .frame(minHeight: 240).napaField(radius: 17)
+                    .frame(minHeight: 240).background(editorCanvas, in: RoundedRectangle(cornerRadius: 17))
                 }
                 HStack {
                     Text("正文最多 3000 字。").font(.system(size: 13)).foregroundStyle(style.secondary)
@@ -378,9 +356,54 @@ struct NapaForum: View {
                 }
                 if let notice = editorNotice ?? session.communityNotice { Text(notice).foregroundStyle(style.danger) }
             }
-            .padding(18).frame(maxWidth: 850)
-            .frame(maxWidth: .infinity)
+            .padding(17)
+            .napaGlass(.overlay, radius: 24)
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .frame(maxWidth: 1020).frame(maxWidth: .infinity)
         }
+    }
+
+    private var editorCanvas: Color {
+        if style.reduceTransparency { return style.opaque }
+        return style.dark ? Color(hex: 0x162238).opacity(0.78) : Color(hex: 0xfffefc).opacity(0.78)
+    }
+
+    private var editorToolbar: some View {
+        HStack(spacing: 7) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(UniEditorFormatting.Format.allCases) { format in
+                        toolbarButton(format.label, label: format.rawValue) { formatting.toggle(format) }
+                    }
+                    toolbarButton("H2", label: "一级标题") { formatting.setBlock(.heading) }
+                    toolbarButton("H3", label: "二级标题") { formatting.setBlock(.subheading) }
+                    toolbarButton("正文") { formatting.setBlock(.paragraph) }
+                    toolbarButton("• 列表", label: "项目列表") { formatting.setBlock(.bullet) }
+                    toolbarButton("1. 列表", label: "编号列表") { formatting.setBlock(.ordered) }
+                    toolbarButton("引用") { formatting.setBlock(.quote) }
+                    toolbarButton("代码") { formatting.setBlock(.code) }
+                    toolbarButton("链接") { input = ""; inputMode = .link }
+                    toolbarButton("图片") { importingImage = true }
+                        .disabled(session.isUploadingPostImage)
+                    toolbarButton("Markdown") { input = ""; inputMode = .markdown }
+                    toolbarButton("↶", label: "撤销") { formatting.undo() }
+                    toolbarButton("↷", label: "重做") { formatting.redo() }
+                }
+                .disabled(preview)
+            }
+            .scrollIndicators(.hidden)
+            Button(preview ? "编辑" : "预览") { preview.toggle() }
+                .buttonStyle(NapaButtonStyle(height: 30))
+                .disabled(session.isUploadingPostImage)
+        }
+        .padding(4).napaGlass(.compact, radius: 17)
+    }
+
+    private func toolbarButton(_ title: String, label: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(NapaButtonStyle(height: 26, radius: 12, padding: 7))
+            .font(.system(size: 12, weight: .medium))
+            .fixedSize().help(label ?? title).accessibilityLabel(label ?? title)
     }
 }
 

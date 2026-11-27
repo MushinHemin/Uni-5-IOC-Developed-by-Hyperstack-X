@@ -81,7 +81,8 @@ private struct WindowConfiguration: NSViewRepresentable {
             #if DEBUG || UNI_AURORA_BENCH
             if ProcessInfo.processInfo.environment["UNI_QA_PAGE"] != nil || ProcessInfo.processInfo.environment["UNI_BENCH_ORIGIN"] != nil {
                 DispatchQueue.main.async { [weak window] in
-                    window?.setContentSize(NSSize(width: 1180, height: 740))
+                    let narrow = ProcessInfo.processInfo.environment["UNI_QA_PAGE"]?.contains("narrow") == true
+                    window?.setContentSize(narrow ? NSSize(width: 960, height: 620) : NSSize(width: 1180, height: 740))
                     window?.center()
                     NSApp.activate(ignoringOtherApps: true)
                     window?.makeKeyAndOrderFront(nil)
@@ -496,7 +497,7 @@ struct NapaWindow: View {
         try? await Task.sleep(for: .milliseconds(600))
         switch demo {
         case "lobby-light": navigate(.lobby)
-        case "group-light", "group-dark", "private-light":
+        case "group-light", "group-dark", "group-narrow-dark", "private-light":
             navigate(.lobby)
             try? await Task.sleep(for: .milliseconds(600))
             if let target = session.targets.first(where: { $0.kind == (demo.hasPrefix("private") ? .person : .group) }) {
@@ -506,6 +507,11 @@ struct NapaWindow: View {
         case "forum-light", "editor-light":
             showcaseEditor = demo == "editor-light"
             navigate(.forum)
+        case "forum-detail-light":
+            navigate(.forum)
+            await wait { !session.forumPosts.isEmpty }
+            if let post = session.forumPosts.first(where: { $0.title == "Napa Valley 交流" }) { session.openPost(post.id) }
+        case "appearance-light": show(.appearance)
         case "settings-light": show(.settings)
         case "notices-light": show(.notices)
         case "profile-light":
