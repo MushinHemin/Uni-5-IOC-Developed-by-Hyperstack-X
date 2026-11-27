@@ -1,6 +1,5 @@
 import AppKit
 import Metal
-import MetalKit
 import ImageIO
 
 import QuartzCore
@@ -171,9 +170,24 @@ public final class GlassRenderer {
         guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        texture = try MTKTextureLoader(device: device).newTexture(cgImage: image, options: [
-            .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft
-        ])
+        // The shader expects straight sRGB in RGBA order. Decode the JPEG to an explicit
+        // bitmap layout before handing it to Metal, regardless of the source's profile.
+        let descriptorTexture = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: image.width,
+                                                                         height: image.height, mipmapped: false)
+        descriptorTexture.usage = .shaderRead
+        let rowBytes = image.width * 4
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let color = CGColorSpace(name: CGColorSpace.sRGB),
+              let bitmap = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                     bytesPerRow: rowBytes, space: color, bitmapInfo: bitmapInfo),
+              let gpuTexture = device.makeTexture(descriptor: descriptorTexture) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let pixels = bitmap.data else { throw CocoaError(.fileReadCorruptFile) }
+        gpuTexture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height),
+                           mipmapLevel: 0, withBytes: pixels, bytesPerRow: rowBytes)
+        texture = gpuTexture
     }
 
     public func takeTimings() -> [Timing] {
