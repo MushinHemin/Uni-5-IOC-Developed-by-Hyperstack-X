@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+
+project="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$project/../.." && pwd)"
+dependencies="${UNI_NODE_ROOT:-$root}"
+node_binary="${UNI_NODE_BIN:-node}"
+sandbox="$(mktemp -d "${TMPDIR:-/tmp}/uni-native-test.XXXXXX")"
+fixture_pid=
+clean_up() {
+  if [[ -n "$fixture_pid" ]]; then
+    kill "$fixture_pid" 2>/dev/null || true
+    wait "$fixture_pid" 2>/dev/null || true
+  fi
+  rm -rf -- "$sandbox"
+}
+trap clean_up EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+"$node_binary" "$project/scripts/local-fixture.cjs" "$root" "$dependencies" "$sandbox" >"$sandbox/start.log" 2>&1 &
+fixture_pid=$!
+endpoint=
+for i in {1..80}; do
+  endpoint="$(sed -n 's/^READY //p' "$sandbox/start.log")"
+  if [[ -n "$endpoint" ]]; then break; fi
+  if ! kill -0 "$fixture_pid" 2>/dev/null; then break; fi
+  sleep 0.15
+done
+if [[ -z "$endpoint" ]]; then
+  cat "$sandbox/start.log" >&2
+  exit 1
+fi
+
+cd "$project"
+UNI_TEST_ENDPOINT="$endpoint" swift test --disable-xctest --arch arm64
