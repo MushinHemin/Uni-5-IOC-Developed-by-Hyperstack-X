@@ -345,6 +345,8 @@ struct NapaWindow: View {
         case "settings-light": show(.settings)
         case "notices-light": show(.notices)
         case "profile-light":
+            navigate(.lobby)
+            try? await Task.sleep(for: .milliseconds(650))
             if let other = session.people.first(where: { $0.id != session.user?.id }) { actions.profile(other.id) }
         case "admin-light": navigate(.admin)
         case "workspace-light": navigate(.workspace)
