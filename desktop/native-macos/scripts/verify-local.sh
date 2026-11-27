@@ -33,4 +33,6 @@ if [[ -z "$endpoint" ]]; then
 fi
 
 cd "$project"
-UNI_TEST_ENDPOINT="$endpoint" swift test --disable-xctest --arch arm64 --scratch-path "$project/.build/verification"
+proxy="$(sed -n 's/^PROXY //p' "$sandbox/start.log")"
+control="$(sed -n 's/^CONTROL //p' "$sandbox/start.log")"
+UNI_TEST_ENDPOINT="$endpoint" UNI_TEST_PROXY="$proxy" UNI_TEST_CONTROL="$control" swift test --disable-xctest --arch arm64 --scratch-path "$sandbox/swift-build"

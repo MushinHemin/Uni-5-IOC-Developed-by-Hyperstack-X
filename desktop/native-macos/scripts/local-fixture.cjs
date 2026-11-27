@@ -1,5 +1,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 
@@ -50,6 +52,30 @@ async function createAccounts() {
   } finally {
     seed.disconnect();
   }
+  const peers = new Set();
+  const proxy = net.createServer(client => {
+    const destination = net.createConnection({ host: '127.0.0.1', port: server.address().port });
+    peers.add(client);
+    client.on('error', () => destination.destroy());
+    destination.on('error', () => client.destroy());
+    client.on('close', () => { peers.delete(client); destination.destroy(); });
+    destination.on('close', () => client.destroy());
+    client.pipe(destination).pipe(client);
+  });
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
+  const key = randomUUID();
+  const control = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/' + key) {
+      const count = peers.size;
+      for (const client of peers) client.destroy();
+      res.end(String(count));
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise(resolve => control.listen(0, '127.0.0.1', resolve));
+  console.log('PROXY http://127.0.0.1:' + proxy.address().port);
+  console.log('CONTROL http://127.0.0.1:' + control.address().port + '/' + key);
   console.log('READY ' + endpoint);
 }
 

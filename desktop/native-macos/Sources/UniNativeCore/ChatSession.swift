@@ -8,16 +8,22 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var selection: ChatTarget?
     @Published public private(set) var room: UniRoom?
     @Published public private(set) var messages: [UniMessage] = []
+    @Published public private(set) var latestLiveMessageID: String?
     @Published public private(set) var isSigningIn = false
     @Published public private(set) var isOpening = false
     @Published public private(set) var isSending = false
     @Published public private(set) var signInNotice: String?
     @Published public private(set) var chatNotice: String?
     @Published public private(set) var endpoint: ServerAddress?
+    @Published public private(set) var connectionStatus: ConnectionStatus = .idle
+    @Published public private(set) var connectionIssue: ConnectionIssue?
 
     @Published public private(set) var people: [UniUser] = []
     @Published public private(set) var notices: [UniNotice] = []
     @Published public private(set) var unreadNotices = 0
+    @Published public private(set) var incomingNotice: UniNotice?
+    @Published public private(set) var unreadChat = 0
+    @Published public private(set) var stickers: StickerCatalog?
     @Published public private(set) var bulletins: [UniBulletin] = []
     @Published public private(set) var forumPosts: [ForumPost] = []
     @Published public private(set) var forumDetail: ForumThread?
@@ -46,10 +52,17 @@ public final class ChatSession: ObservableObject {
         let nickname: String?
     }
 
+    private struct Recovery {
+        let server: ServerAddress
+        let login: SignIn
+        let userID: String?
+    }
+
     private struct Lobby: Decodable {
         let rooms: [UniRoom]
         let users: [UniUser]
         let privateUnread: [String: Int]
+        let chatUnreadCount: Int?
     }
 
     private struct RoomJoined: Decodable {
@@ -69,8 +82,22 @@ public final class ChatSession: ObservableObject {
     private var uploadTask: Task<Void, Never>?
     private var latencyLoop: Task<Void, Never>?
     private var signIn: SignIn?
+    private var recovery: Recovery?
+    private var restoreTarget: ChatTarget?
+    private var retryTask: Task<Void, Never>?
+    private var diagnosisTask: Task<Void, Never>?
+    private var attempt = 0
+    private var connectionGeneration = 0
+    private var networkAvailable = true
+    private var sleeping = false
+    private var uncertainSend = false
     private var completion: ((SendResult) -> Void)?
     private var acknowledgement = 0
+    private var pendingSendID: Int?
+    private var pendingRead: (id: Int, message: UniMessage)?
+    private var deferredRead: UniMessage?
+    private var receiptTimeout: Task<Void, Never>?
+    private var paginationTimeout: Task<Void, Never>?
     private var groupRooms: [UniRoom] = []
     private var knownNames: [String: String] = [:]
     private var onlineIDs: Set<String> = []
@@ -121,23 +148,153 @@ public final class ChatSession: ObservableObject {
                 signInNotice = "密码至少需要 6 位。"
                 return
             }
-            endpoint = server
-            signIn = SignIn(account: normalized, password: password, remember: remember, nickname: nickname)
-            signInNotice = nil
-            isSigningIn = true
-            let socket = UniSocket(address: server)
-            socket.onPacket = { [weak self] in self?.receive($0) }
-            socket.onFailure = { [weak self] in self?.disconnect(notice: $0) }
-            transport = socket
-            socket.start()
-            setDeadline(seconds: 18) { $0.disconnect(notice: "登录超时，请重试。") }
+            retryTask?.cancel()
+            diagnosisTask?.cancel()
+            recovery = nil
+            restoreTarget = nil
+            uncertainSend = false
+            attempt = 0
+            let login = SignIn(account: normalized, password: password, remember: remember, nickname: nickname)
+            if nickname == nil { recovery = Recovery(server: server, login: login, userID: nil) }
+            beginConnection(server: server, login: login)
         } catch {
             signInNotice = error.localizedDescription
         }
     }
 
+    private func beginConnection(server: ServerAddress, login: SignIn) {
+        retryTask?.cancel()
+        retryTask = nil
+        diagnosisTask?.cancel()
+        connectionGeneration += 1
+        endpoint = server
+        if sleeping || (!networkAvailable && !server.isLoopback) {
+            connectionStatus = sleeping ? .sleeping : .waitingForNetwork
+            if login.nickname != nil { signInNotice = "网络恢复后请手动提交注册。" }
+            return
+        }
+        signIn = login
+        signInNotice = nil
+        isSigningIn = true
+        connectionStatus = .connecting(.upgrade)
+        let socket = UniSocket(address: server)
+        socket.onPacket = { [weak self] in self?.receive($0) }
+        socket.onPhase = { [weak self] phase in
+            self?.connectionStatus = .connecting(phase)
+        }
+        socket.onFailure = { [weak self, weak socket] issue in
+            guard let self, let socket, transport === socket else { return }
+            failed(issue)
+        }
+        transport = socket
+        socket.start()
+        setDeadline(seconds: 18) {
+            $0.failed(ConnectionIssue(.timeout, phase: .namespace, code: "认证未获确认"))
+        }
+    }
+
+    private func failed(_ issue: ConnectionIssue) {
+        rememberRoom()
+        let registering = signIn?.nickname != nil
+        disconnect(notice: registering ? "注册结果未确认。请先用该账号试登录，再决定是否重新注册。" : issue.detail,
+                   preservingRecovery: !registering)
+        connectionIssue = issue
+        if issue.phase == .upgrade && issue.kind != .tls && issue.kind != .dns, let endpoint {
+            let expected = connectionGeneration
+            diagnosisTask = Task { [weak self] in
+                let diagnosis = await ConnectionDiagnostics.httpCheck(endpoint)
+                guard let self, !Task.isCancelled, expected == connectionGeneration else { return }
+                let refined = diagnosis.issue ?? issue
+                connectionIssue = refined
+                if !registering { signInNotice = refined.detail }
+                scheduleRetry(for: refined)
+            }
+        } else {
+            scheduleRetry(for: issue)
+        }
+    }
+
+    private func scheduleRetry(for issue: ConnectionIssue) {
+        guard recovery != nil, issue.permitsRetry else {
+            connectionStatus = .stopped
+            return
+        }
+        if sleeping || (!networkAvailable && endpoint?.isLoopback != true) {
+            connectionStatus = sleeping ? .sleeping : .waitingForNetwork
+            return
+        }
+        attempt += 1
+        let delay = ReconnectSchedule.seconds(attempt: attempt, jitter: Double.random(in: 0.8...1.2))
+        connectionStatus = .retrying(attempt, Int(ceil(delay)))
+        retryTask?.cancel()
+        retryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(Int(delay * 1000))) }
+            catch { return }
+            self?.resumeIfPossible()
+        }
+    }
+
+    @discardableResult
+    public func reconnectNow() -> Bool {
+        guard recovery != nil, !isSigningIn, !isSending else { return false }
+        if user != nil {
+            rememberRoom()
+            disconnect(notice: nil, preservingRecovery: true)
+        }
+        resumeIfPossible()
+        return true
+    }
+
+    public func networkChanged(available: Bool, routeChanged: Bool = false) {
+        let wasAvailable = networkAvailable
+        networkAvailable = available
+        guard let endpoint, !endpoint.isLoopback, !sleeping else { return }
+        if !available && (user != nil || isSigningIn || recovery != nil) {
+            suspendNetwork(sleep: false)
+        } else if available && !wasAvailable && connectionStatus == .waitingForNetwork {
+            resumeIfPossible()
+        } else if available && routeChanged && user != nil {
+            suspendNetwork(sleep: false)
+            resumeIfPossible()
+        }
+    }
+
+    public func willSleep() {
+        sleeping = true
+        if user != nil || isSigningIn || recovery != nil { suspendNetwork(sleep: true) }
+    }
+
+    public func didWake() {
+        sleeping = false
+        if connectionStatus == .sleeping { resumeIfPossible() }
+    }
+
+    private func suspendNetwork(sleep: Bool) {
+        rememberRoom()
+        let registering = signIn?.nickname != nil
+        disconnect(notice: registering ? "注册结果未确认。请在网络恢复后先尝试登录。" : nil,
+                   preservingRecovery: !registering)
+        connectionStatus = recovery == nil ? .stopped : (sleep ? .sleeping : .waitingForNetwork)
+    }
+
+    private func resumeIfPossible() {
+        guard let recovery, transport == nil else { return }
+        beginConnection(server: recovery.server, login: recovery.login)
+    }
+
+    private func rememberRoom() {
+        guard recovery != nil else { return }
+        if let selection {
+            restoreTarget = selection
+        } else if let room {
+            restoreTarget = ChatTarget(kind: .group, serverID: room.id, title: room.name,
+                                       detail: nil, unread: 0, avatar: nil)
+        }
+    }
+
     public func logOut() {
         disconnect(notice: nil)
+        connectionStatus = .idle
     }
 
     public func createGroup(name: String, code: String) {
@@ -155,11 +312,43 @@ public final class ChatSession: ObservableObject {
         emitAuthenticated("create room", payload: ["name": name, "code": code])
     }
 
+    public func refreshStickers() { emitAuthenticated("get stickers") }
+
+    public func sendSticker(_ sticker: UniSticker, completion: @escaping (SendResult) -> Void) {
+        guard user != nil, room != nil, !isOpening, !isSending else { return }
+        startSend(completion)
+        sendForConfirmation("chat sticker", payload: ["stickerId": sticker.id])
+    }
+
     public func markRead(through message: UniMessage) {
         guard message.roomId == room?.id, seenMessageID != message.id else { return }
-        seenMessageID = message.id
-        emitAuthenticated("mark room read", payload: ["roomId": message.roomId,
-                                                      "cursor": ["id": message.id, "timestamp": message.timestamp]])
+        if let pendingRead {
+            if pendingRead.message.id != message.id { deferredRead = message }
+            return
+        }
+        acknowledgement += 1
+        let id = acknowledgement
+        pendingRead = (id, message)
+        transport?.send("mark room read", payload: ["roomId": message.roomId,
+                                                   "cursor": ["id": message.id, "timestamp": message.timestamp]], ack: id)
+        receiptTimeout?.cancel()
+        receiptTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) }
+            catch { return }
+            if let self, self.pendingRead?.id == id {
+                self.pendingRead = nil
+                self.deferredRead = nil
+            }
+        }
+    }
+
+    private func resetHistoryRequests() {
+        pendingRead = nil
+        deferredRead = nil
+        seenMessageID = nil
+        receiptTimeout?.cancel()
+        paginationTimeout?.cancel()
+        isLoadingOlder = false
     }
 
     public func loadOlder() {
@@ -167,6 +356,14 @@ public final class ChatSession: ObservableObject {
         isLoadingOlder = true
         emitAuthenticated("get room history", payload: ["roomId": first.roomId, "limit": 60,
                                                          "before": ["id": first.id, "timestamp": first.timestamp]])
+        paginationTimeout?.cancel()
+        paginationTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(12)) }
+            catch { return }
+            guard let self, self.room?.id == first.roomId, self.isLoadingOlder else { return }
+            self.isLoadingOlder = false
+            self.chatNotice = "较早历史未及时返回，可以重试。"
+        }
     }
 
     public func recall(_ message: UniMessage) {
@@ -181,11 +378,11 @@ public final class ChatSession: ObservableObject {
         selection = nil
         room = nil
         messages = []
+        latestLiveMessageID = nil
         chatNotice = nil
         roomActivity = nil
         canLoadOlder = false
-        isLoadingOlder = false
-        seenMessageID = nil
+        resetHistoryRequests()
         emitAuthenticated("leave room")
     }
 
@@ -201,7 +398,7 @@ public final class ChatSession: ObservableObject {
         emitAuthenticated("get forum post", payload: id)
     }
 
-    public func publishPost(title: String, content: String) {
+    public func publishPost(title: String, content: String, html: String = "") {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               title.utf16.count <= 80, content.utf16.count <= 3000 else {
@@ -209,7 +406,7 @@ public final class ChatSession: ObservableObject {
             return
         }
         communityNotice = nil
-        emitAuthenticated("create forum post", payload: ["title": title, "content": content])
+        emitAuthenticated("create forum post", payload: ["title": title, "content": content, "contentHtml": html])
     }
 
     public func refreshWorkspace() async {
@@ -300,10 +497,10 @@ public final class ChatSession: ObservableObject {
         selection = target
         roomActivity = nil
         canLoadOlder = false
-        isLoadingOlder = false
-        seenMessageID = nil
+        resetHistoryRequests()
         room = nil
         messages = []
+        latestLiveMessageID = nil
         chatNotice = nil
         isOpening = true
         setDeadline(seconds: 15) {
@@ -373,6 +570,7 @@ public final class ChatSession: ObservableObject {
         setDeadline(seconds: 12) {
             $0.finishSend(.uncertain, notice: "未收到发送确认。请先在会话历史中核对，再决定是否重发。")
         }
+        pendingSendID = acknowledgement
         transport?.send(event, payload: payload, ack: acknowledgement)
     }
 
@@ -387,7 +585,18 @@ public final class ChatSession: ObservableObject {
         case .event(let name, let arguments):
             receiveEvent(name, payload: arguments.first)
         case .acknowledgement(let id, let arguments):
-            guard isSending, id == acknowledgement else { return }
+            if let read = pendingRead, id == read.id {
+                receiptTimeout?.cancel()
+                pendingRead = nil
+                if (arguments.first as? [String: Any])?["ok"] as? Bool == true, room?.id == read.message.roomId {
+                    seenMessageID = read.message.id
+                }
+                let next = deferredRead
+                deferredRead = nil
+                if let next { markRead(through: next) }
+                return
+            }
+            guard isSending, id == pendingSendID else { return }
             let reply: SendAck? = decode(arguments.first)
             if let reply, reply.ok, let messageId = reply.messageId, !messageId.isEmpty {
                 finishSend(.confirmed)
@@ -408,10 +617,21 @@ public final class ChatSession: ObservableObject {
                 disconnect(notice: "服务端未返回有效的账号信息。")
                 return
             }
+            let restoring = recovery?.userID != nil
+            if let expected = recovery?.userID, expected != identity.id {
+                disconnect(notice: "该账号的服务端身份已发生变化。请手动登录以确认。")
+                return
+            }
             self.signIn = nil
             deadline?.cancel()
             isSigningIn = false
+            attempt = 0
+            connectionIssue = nil
+            connectionStatus = .connected
             bearerToken = data["apiToken"] as? String
+            recovery = Recovery(server: endpoint,
+                                login: SignIn(account: signIn.account, password: signIn.password, remember: false, nickname: nil),
+                                userID: identity.id)
             user = identity
             measureLatency()
             latencyLoop = Task { [weak self] in
@@ -421,7 +641,7 @@ public final class ChatSession: ObservableObject {
                     self?.measureLatency()
                 }
             }
-            if signIn.remember {
+            if signIn.remember && !restoring {
                 do { try KeychainPasswords.save(signIn.password, server: endpoint, account: signIn.account) }
                 catch { chatNotice = "已登录，Mac 钥匙串未能保存密码。" }
             }
@@ -442,8 +662,18 @@ public final class ChatSession: ObservableObject {
             guard let lobby: Lobby = decode(payload) else { return }
             groupRooms = lobby.rooms
             privateUnread = lobby.privateUnread
+            if let count = lobby.chatUnreadCount { unreadChat = count }
             recentIDs.formUnion(lobby.privateUnread.keys)
             updatePresence(lobby.users, ownID: currentUser.id)
+            if let target = restoreTarget {
+                restoreTarget = nil
+                if target.kind == .person {
+                    knownNames[target.serverID] = target.title
+                    recentIDs.insert(target.serverID)
+                    rebuildTargets(ownID: currentUser.id)
+                }
+                open(target)
+            }
         case "onlineUsers":
             let data = payload as? [String: Any]
             if let users: [UniUser] = decode(data?["users"]) {
@@ -470,6 +700,10 @@ public final class ChatSession: ObservableObject {
             deadline?.cancel()
             room = joined.room
             messages = joined.messages
+            if uncertainSend {
+                chatNotice = "上次发送未得到确认，请核对会话历史后再决定是否重发。"
+                uncertainSend = false
+            }
             canLoadOlder = joined.messages.count >= 300
             isOpening = false
             creatingRoom = false
@@ -483,6 +717,7 @@ public final class ChatSession: ObservableObject {
         case "room history":
             guard isLoadingOlder, let room, dataValue("roomId", in: payload) as? String == room.id else { return }
             isLoadingOlder = false
+            paginationTimeout?.cancel()
             canLoadOlder = dataValue("hasMore", in: payload) as? Bool ?? false
             if let page: [UniMessage] = decode(dataValue("messages", in: payload)) {
                 let current = Set(messages.map(\.id))
@@ -499,6 +734,7 @@ public final class ChatSession: ObservableObject {
             if let index = messages.firstIndex(where: { $0.id == message.id }) {
                 messages[index] = message
             } else if name == "chat message" {
+                latestLiveMessageID = message.id
                 messages.append(message)
             }
         case "reaction:update":
@@ -557,9 +793,15 @@ public final class ChatSession: ObservableObject {
             if let item: UniNotice = decode(payload) {
                 notices.removeAll { $0.id == item.id }
                 notices.insert(item, at: 0)
+                if name == "notification:new" && !item.read { incomingNotice = item }
             }
         case "unread:update":
             if let count = data?["notificationUnread"] as? Int { unreadNotices = count }
+            if let count = data?["chatUnread"] as? Int { unreadChat = count }
+        case "stickers":
+            stickers = decode(payload)
+        case "sticker error":
+            chatNotice = payload as? String
         case "bulletins":
             if let items: [UniBulletin] = decode(data?["items"] ?? data?["announcements"]) { bulletins = items }
         case "bulletins updated":
@@ -617,6 +859,7 @@ public final class ChatSession: ObservableObject {
         deadline?.cancel()
         uploadTask?.cancel()
         uploadTask = nil
+        pendingSendID = nil
         isSending = false
         if let notice { chatNotice = notice }
         let callback = completion
@@ -624,7 +867,20 @@ public final class ChatSession: ObservableObject {
         callback?(result)
     }
 
-    private func disconnect(notice: String?) {
+    private func disconnect(notice: String?, preservingRecovery: Bool = false) {
+        connectionGeneration += 1
+        retryTask?.cancel()
+        retryTask = nil
+        diagnosisTask?.cancel()
+        diagnosisTask = nil
+        if !preservingRecovery {
+            recovery = nil
+            restoreTarget = nil
+            uncertainSend = false
+            connectionIssue = nil
+            attempt = 0
+        }
+        connectionStatus = .stopped
         transport?.stop()
         transport = nil
         deadline?.cancel()
@@ -633,7 +889,10 @@ public final class ChatSession: ObservableObject {
         latencyMilliseconds = nil
         bearerToken = nil
         let outgoing = isSending
-        if outgoing { finishSend(.uncertain) }
+        if outgoing {
+            if preservingRecovery { uncertainSend = true }
+            finishSend(.uncertain)
+        }
         signIn = nil
         isSigningIn = false
         isOpening = false
@@ -642,6 +901,9 @@ public final class ChatSession: ObservableObject {
         people = []
         notices = []
         unreadNotices = 0
+        incomingNotice = nil
+        unreadChat = 0
+        stickers = nil
         bulletins = []
         forumPosts = []
         forumDetail = nil
@@ -659,8 +921,7 @@ public final class ChatSession: ObservableObject {
         creatingRoom = false
         roomActivity = nil
         canLoadOlder = false
-        isLoadingOlder = false
-        seenMessageID = nil
+        resetHistoryRequests()
         knownAvatars = [:]
         knownNames = [:]
         onlineIDs = []
@@ -669,6 +930,7 @@ public final class ChatSession: ObservableObject {
         selection = nil
         room = nil
         messages = []
+        latestLiveMessageID = nil
         chatNotice = nil
         if outgoing {
             signInNotice = [notice, "上一条消息未确认。重新登录后请在原会话历史中核对。"]

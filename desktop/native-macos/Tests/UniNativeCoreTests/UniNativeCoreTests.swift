@@ -148,9 +148,10 @@ struct UniNativeCoreTests {
         }
 
         let headline = "隔离验证 " + UUID().uuidString
-        author.publishPost(title: headline, content: "原生编辑器写入。")
+        author.publishPost(title: headline, content: "原生编辑器写入。", html: "<p><strong>原生编辑器写入。</strong></p>")
         try await eventually("confirmed publication") { author.forumDetail?.post.title == headline }
         let post = try #require(author.forumDetail?.post)
+        #expect(post.contentHtml?.contains("<strong>") == true)
         reader.refreshForum()
         try await eventually("forum list reflects published post") { reader.forumPosts.contains { $0.id == post.id } }
         reader.openPost(post.id)
@@ -183,6 +184,67 @@ struct UniNativeCoreTests {
         try await eventually("query hits existing post") {
             reader.searchResults?.results.contains { $0.targetId == post.id } == true
         }
+    }
+
+    @Test
+    func testRetryBackoffAndFailureClassification() {
+        #expect((1...8).map { ReconnectSchedule.seconds(attempt: $0, jitter: 1) } == [1, 2, 4, 8, 16, 32, 60, 60])
+        #expect(ReconnectSchedule.seconds(attempt: 2, jitter: 1.1) == 2.2)
+        #expect(ConnectionIssue.network(URLError(.cannotFindHost), phase: .upgrade).kind == .dns)
+        let trust = ConnectionIssue.network(URLError(.serverCertificateUntrusted), phase: .upgrade)
+        #expect(trust.kind == .tls)
+        #expect(!trust.permitsRetry)
+        #expect(ConnectionIssue.network(URLError(.cannotConnectToHost), phase: .upgrade).kind == .unreachable)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_PROXY"] != nil))
+    @MainActor
+    func testRealTransportDropReauthenticatesAndRestoresRoom() async throws {
+        let variables = ProcessInfo.processInfo.environment
+        let address = try #require(variables["UNI_TEST_PROXY"])
+        let endpoint = try ServerAddress(address)
+        let controller = try #require(variables["UNI_TEST_CONTROL"].flatMap(URL.init(string:)))
+        guard endpoint.isLoopback, endpoint.url.scheme == "http",
+              controller.scheme == "http", controller.host == "127.0.0.1" else {
+            Issue.record("Use the loopback fixture controller")
+            return
+        }
+        let report = await ConnectionDiagnostics.check(endpoint)
+        #expect(report.issue == nil)
+        #expect(report.http.contains("Engine.IO 4"))
+        let chat = ChatSession()
+        defer { chat.logOut() }
+        chat.logIn(address: address, account: "native_alpha", password: "Local-Fixture-Password", remember: false)
+        try await eventually("authenticated proxy socket") { chat.targets.contains { $0.serverID == "club-91" } }
+        chat.open(try #require(chat.targets.first { $0.serverID == "club-91" }))
+        try await eventually("initial room") { chat.room?.id == "club-91" }
+        let owner = try #require(chat.user?.id)
+
+        var drop = URLRequest(url: controller)
+        drop.httpMethod = "POST"
+        let (closed, _) = try await URLSession.shared.data(for: drop)
+        #expect(Int(String(decoding: closed, as: UTF8.self)) == 1)
+        do {
+            try await eventually("first backoff state") {
+                if case .retrying(1, _) = chat.connectionStatus { return true }
+                return false
+            }
+        } catch {
+            Issue.record("Drop state: \(chat.connectionStatus.label) · \(chat.connectionIssue?.detail ?? "no issue")")
+            throw error
+        }
+        try await eventually("reauthenticated only the original identity and room") {
+            chat.user?.id == owner && chat.room?.id == "club-91" && chat.connectionStatus == .connected
+        }
+        chat.willSleep()
+        #expect(chat.connectionStatus == .sleeping)
+        #expect(chat.user == nil)
+        chat.didWake()
+        try await eventually("new authenticated socket after simulated wake") {
+            chat.user?.id == owner && chat.room?.id == "club-91"
+        }
+        chat.logOut()
+        #expect(!chat.reconnectNow())
     }
 
     @MainActor

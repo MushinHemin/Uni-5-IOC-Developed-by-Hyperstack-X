@@ -31,6 +31,18 @@ public struct ServerAddress: Equatable {
         self.url = url
     }
 
+    public var isLoopback: Bool {
+        ["127.0.0.1", "::1", "[::1]"].contains(url.host ?? "")
+    }
+
+    var pollingURL: URL {
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        components.path = "/socket.io/"
+        components.queryItems = [URLQueryItem(name: "EIO", value: "4"),
+                                 URLQueryItem(name: "transport", value: "polling")]
+        return components.url!
+    }
+
     var webSocketURL: URL {
         var parts = URLComponents()
         parts.scheme = url.scheme == "https" ? "wss" : "ws"

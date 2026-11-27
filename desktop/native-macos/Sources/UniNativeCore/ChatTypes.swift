@@ -34,6 +34,8 @@ public struct UniMessage: Decodable, Identifiable {
     public let recalled: Bool?
     public var reactions: [UniReaction]?
 
+    public var stickerPath: String? { type == "sticker" && recalled != true ? content : nil }
+
     public var imageContent: String? {
         type == "image" && recalled != true ? content : nil
     }
@@ -86,6 +88,7 @@ public struct ForumPost: Decodable, Identifiable {
     public let avatar: String?
     public let title: String
     public let contentText: String
+    public let contentHtml: String?
     public let commentCount: Int
     public let likeCount: Int?
     public let favoriteCount: Int?
@@ -179,4 +182,15 @@ public struct SearchResults: Decodable {
     }
     public let query: String
     public let results: [Item]
+}
+
+public struct StickerCatalog: Decodable {
+    public let official: [UniSticker]
+    public let personal: [UniSticker]
+}
+
+public struct UniSticker: Decodable, Identifiable {
+    public let id: String
+    public let url: String
+    public let title: String
 }

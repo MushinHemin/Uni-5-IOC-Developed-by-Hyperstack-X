@@ -32,7 +32,10 @@ enum SocketWire {
 
     static func decode(_ frame: String) throws -> SocketPacket {
         switch frame.prefix(2) {
-        case "40": return .connected
+        case "40":
+            let payload = try JSONSerialization.jsonObject(with: Data(frame.dropFirst(2).utf8)) as? [String: String]
+            guard let sid = payload?["sid"], !sid.isEmpty else { throw WireError.malformed }
+            return .connected
         case "41": return .closed
         case "44": throw WireError.refused
         case "42", "43":
@@ -71,11 +74,29 @@ enum SocketWire {
     }
 }
 
-final class DirectConnectionDelegate: NSObject, URLSessionTaskDelegate {
+class DirectConnectionDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         // The address entered by the user is the credential boundary.
         completionHandler(nil)
+    }
+}
+
+private final class WebSocketDelegate: DirectConnectionDelegate, URLSessionWebSocketDelegate {
+    var onOpen: (@Sendable () -> Void)?
+    var onClosed: (@Sendable (Error?) -> Void)?
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocolName: String?) {
+        onOpen?()
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode,
+                    reason: Data?) {
+        onClosed?(nil)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        onClosed?(error)
     }
 }
 
@@ -89,12 +110,48 @@ final class UniSocket {
     private var ready = false
     private var stopped = false
     var onPacket: ((SocketPacket) -> Void)?
-    var onFailure: ((String) -> Void)?
+    private var phase: ConnectionIssue.Phase = .upgrade
+    var onFailure: ((ConnectionIssue) -> Void)?
+    var onPhase: ((ConnectionIssue.Phase) -> Void)?
 
     init(address: ServerAddress) {
-        session = URLSession(configuration: .ephemeral, delegate: DirectConnectionDelegate(), delegateQueue: nil)
-        socket = session.webSocketTask(with: address.webSocketURL)
+        let delegate = WebSocketDelegate()
+        session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        var request = URLRequest(url: address.webSocketURL)
+        if address.url.host?.hasSuffix(".ngrok-free.dev") == true {
+            request.setValue("UniNative-Aurora", forHTTPHeaderField: "ngrok-skip-browser-warning")
+        }
+        socket = session.webSocketTask(with: request)
         socket.maximumMessageSize = 32 * 1024 * 1024
+        delegate.onClosed = { [weak self] error in
+            Task { @MainActor in self?.fail(error ?? WireError.closed) }
+        }
+        delegate.onOpen = { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.stopped, self.phase == .upgrade else { return }
+                self.advance(.engine)
+            }
+        }
+    }
+
+    static func probe(_ address: ServerAddress) async -> ConnectionIssue? {
+        let connection = UniSocket(address: address)
+        return await withCheckedContinuation { result in
+            connection.onPacket = { packet in
+                if case .connected = packet {
+                    connection.stop()
+                    connection.onPacket = nil
+                    connection.onFailure = nil
+                    result.resume(returning: nil)
+                }
+            }
+            connection.onFailure = { issue in
+                connection.onPacket = nil
+                connection.onFailure = nil
+                result.resume(returning: issue)
+            }
+            connection.start()
+        }
     }
 
     func start() {
@@ -106,7 +163,11 @@ final class UniSocket {
                     let message = try await socket.receive()
                     guard let self, !stopped else { return }
                     if case .string(let frame) = message {
-                        try await consume(SocketWire.decode(frame))
+                        let packet: SocketPacket
+                        do { packet = try SocketWire.decode(frame) }
+                        catch let error as WireError { throw error }
+                        catch { throw WireError.malformed }
+                        try await consume(packet)
                     }
                 }
             } catch {
@@ -142,10 +203,12 @@ final class UniSocket {
         case .open(let interval):
             guard heartbeatMilliseconds == nil else { throw WireError.malformed }
             heartbeatMilliseconds = interval
+            advance(.namespace)
             try await socket.send(.string("40"))
         case .connected:
             guard let heartbeatMilliseconds, !ready else { throw WireError.malformed }
             ready = true
+            advance(.active)
             setWatchdog(milliseconds: heartbeatMilliseconds)
             onPacket?(packet)
         case .ping:
@@ -168,20 +231,29 @@ final class UniSocket {
         }
     }
 
+    private func advance(_ phase: ConnectionIssue.Phase) {
+        self.phase = phase
+        onPhase?(phase)
+    }
+
     private func fail(_ error: Error) {
         guard !stopped else { return }
-        stop()
-        let message: String
-        let networkError = error as NSError
-        if let error = error as? WireError {
-            message = error.localizedDescription
-        } else if networkError.domain == NSURLErrorDomain && networkError.code == NSURLErrorDataLengthExceedsMaximum {
-            message = "服务端返回的历史包超过 32 MB。请重新登录或使用 Web 客户端查看该会话。"
-        } else if networkError.domain != NSURLErrorDomain {
-            message = WireError.malformed.localizedDescription
+        var issue: ConnectionIssue
+        if let wire = error as? WireError {
+            switch wire {
+            case .timeout: issue = ConnectionIssue(.timeout, phase: phase)
+            case .closed: issue = ConnectionIssue(.ended, phase: phase)
+            case .refused: issue = ConnectionIssue(.socketIO, phase: .namespace)
+            case .malformed: issue = ConnectionIssue(phase == .namespace ? .socketIO : .engineIO, phase: phase)
+            }
         } else {
-            message = "实时连接断开或无法建立。请检查服务器地址、证书和 WebSocket 支持。"
+            issue = ConnectionIssue.network(error, phase: phase)
         }
-        onFailure?(message)
+        if phase == .upgrade, issue.kind != .tls,
+           let status = (socket.response as? HTTPURLResponse)?.statusCode, status != 101 {
+            issue = ConnectionIssue(.http, phase: .upgrade, code: "HTTP \(status)")
+        }
+        stop()
+        onFailure?(issue)
     }
 }
