@@ -1,0 +1,230 @@
+import AppKit
+import Metal
+import MetalKit
+import ImageIO
+
+import QuartzCore
+import SwiftUI
+
+public struct GlassSurface: NSViewRepresentable {
+    let renderer: GlassRenderer
+    let frame: CGRect
+    let viewport: CGSize
+    let radius: CGFloat
+    let role: GlassRole
+    let optics: GlassMaterial
+    let quality: GlassQuality
+    let dark: Bool
+    let textRect: CGRect
+    let metaRect: CGRect
+    let metaLight: Bool
+
+    public init(renderer: GlassRenderer, frame: CGRect, viewport: CGSize, radius: CGFloat, role: GlassRole,
+                optics: GlassMaterial, quality: GlassQuality, dark: Bool, textRect: CGRect = .zero,
+                metaRect: CGRect = .zero, metaLight: Bool = true) {
+        self.renderer = renderer
+        self.frame = frame
+        self.viewport = viewport
+        self.radius = radius
+        self.role = role
+        self.optics = optics
+        self.quality = quality
+        self.dark = dark
+        self.textRect = textRect
+        self.metaRect = metaRect
+        self.metaLight = metaLight
+    }
+
+    public func makeNSView(context: Context) -> GlassLayerView { GlassLayerView(renderer: renderer) }
+
+    public func updateNSView(_ view: GlassLayerView, context: Context) {
+        view.setUniforms(GlassUniforms(surface: self), scale: quality.scale)
+    }
+}
+
+fileprivate struct GlassUniforms: Equatable {
+    var bounds: SIMD4<Float>
+    var mapping: SIMD4<Float>
+    var text: SIMD4<Float>
+    var meta: SIMD4<Float>
+    var optical: SIMD4<Float>
+    var tone: SIMD4<Float>
+    var options: SIMD4<Float>
+
+    init(surface: GlassSurface) {
+        let m = surface.optics.normalized
+        let scale = surface.role.scaling
+        let viewport = surface.viewport
+        let extent = (max(viewport.width, viewport.height) + 56) * 1.02
+        bounds = SIMD4(Float(surface.frame.minX), Float(surface.frame.minY), Float(surface.frame.width), Float(surface.frame.height))
+        mapping = SIMD4(Float((viewport.width - extent) / 2), Float((viewport.height - extent) / 2),
+                        Float(extent), Float(extent))
+        text = Self.edges(surface.textRect)
+        meta = Self.edges(surface.metaRect)
+        optical = SIMD4(Float(surface.radius), Float(m.strength * scale.strength), Float(m.range),
+                        Float(min(42, m.blur * scale.blur)))
+        tone = SIMD4(Float(m.highlight), Float(m.saturation), Float(m.dispersion), Float(m.thickness))
+        options = SIMD4(surface.dark ? 1 : 0, (surface.dark || surface.metaLight) ? 1 : 0,
+                        Float(min(0.95, m.tint * scale.tint)), surface.quality.kernel)
+        if m.preset == .adaptive { options.z += 2 }
+        options.w += surface.role.rawValue * 4
+    }
+
+    private static func edges(_ rect: CGRect) -> SIMD4<Float> {
+        SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.maxX), Float(rect.maxY))
+    }
+}
+
+@MainActor
+public final class GlassLayerView: NSView {
+    private let renderer: GlassRenderer
+    fileprivate let surfaceLayer = CAMetalLayer()
+    fileprivate var uniforms: GlassUniforms?
+    private var qualityScale: Double = 1
+    private var backingSize = CGSize.zero
+
+    fileprivate init(renderer: GlassRenderer) {
+        self.renderer = renderer
+        super.init(frame: .zero)
+        surfaceLayer.device = renderer.device
+        surfaceLayer.pixelFormat = .bgra8Unorm
+        surfaceLayer.framebufferOnly = true
+        surfaceLayer.isOpaque = false
+        surfaceLayer.maximumDrawableCount = 3
+        surfaceLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        wantsLayer = true
+        layer = surfaceLayer
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override public func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    fileprivate func setUniforms(_ value: GlassUniforms, scale: Double) {
+        if uniforms == value && qualityScale == scale { return }
+        uniforms = value
+        qualityScale = scale
+        resizeAndSchedule()
+    }
+
+    override public func layout() {
+        super.layout()
+        resizeAndSchedule()
+    }
+
+    override public func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        resizeAndSchedule()
+    }
+
+    override public func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        resizeAndSchedule()
+    }
+
+    private func resizeAndSchedule() {
+        guard let window, uniforms != nil, bounds.width > 0, bounds.height > 0 else { return }
+        let scale = window.backingScaleFactor * qualityScale
+        let size = CGSize(width: min(4096, ceil(bounds.width * scale)), height: min(4096, ceil(bounds.height * scale)))
+        if backingSize != size {
+            backingSize = size
+            surfaceLayer.contentsScale = window.backingScaleFactor
+            surfaceLayer.drawableSize = size
+        }
+        renderer.invalidate(self)
+    }
+}
+
+@MainActor
+public final class GlassRenderer {
+    public struct Timing: Sendable {
+        public let millisecond: Double
+        public let surfaces: Int
+        public let pixels: Int
+    }
+
+    fileprivate let device: MTLDevice
+    private let queue: MTLCommandQueue
+    private let pipeline: MTLRenderPipelineState
+    private let texture: MTLTexture
+    private let pending = NSHashTable<GlassLayerView>.weakObjects()
+    private var scheduled = false
+    public var recordsTiming = false
+    private var timings: [Timing] = []
+
+    public init(shader: URL, wallpaper: URL) throws {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+            throw CocoaError(.featureUnsupported)
+        }
+        let lib = try device.makeLibrary(source: String(contentsOf: shader, encoding: .utf8), options: nil)
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = lib.makeFunction(name: "uniGlassVertex")
+        descriptor.fragmentFunction = lib.makeFunction(name: "uniGlassFragment")
+        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        self.device = device
+        self.queue = queue
+        pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+
+        // The source JPEG is static. Decode one bounded texture and upload once for all surfaces.
+        let source = CGImageSourceCreateWithURL(wallpaper as CFURL, nil)
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 2048] as CFDictionary
+        guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        texture = try MTKTextureLoader(device: device).newTexture(cgImage: image, options: [
+            .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft
+        ])
+    }
+
+    public func takeTimings() -> [Timing] {
+        defer { timings.removeAll(keepingCapacity: true) }
+        return timings
+    }
+
+    fileprivate func invalidate(_ view: GlassLayerView) {
+        pending.add(view)
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.async { [weak self] in self?.flush() }
+    }
+
+    private func flush() {
+        scheduled = false
+        let layers = pending.allObjects
+        pending.removeAllObjects()
+        guard !layers.isEmpty, let buffer = queue.makeCommandBuffer() else { return }
+        var count = 0
+        var pixels = 0
+        for view in layers {
+            guard view.window != nil, !view.isHiddenOrHasHiddenAncestor, var uniforms = view.uniforms,
+                  let drawable = view.surfaceLayer.nextDrawable() else { continue }
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = drawable.texture
+            pass.colorAttachments[0].loadAction = .dontCare
+            pass.colorAttachments[0].storeAction = .store
+            guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { continue }
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setFragmentTexture(texture, index: 0)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<GlassUniforms>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+            buffer.present(drawable)
+            count += 1
+            pixels += drawable.texture.width * drawable.texture.height
+        }
+        guard count > 0 else { return }
+        if recordsTiming {
+            let measuredCount = count
+            let measuredPixels = pixels
+            buffer.addCompletedHandler { [weak self] command in
+                let elapsed = (command.gpuEndTime - command.gpuStartTime) * 1000
+                guard command.status == .completed && elapsed > 0 else { return }
+                Task { @MainActor in
+                    guard let self, self.timings.count < 5000 else { return }
+                    self.timings.append(Timing(millisecond: elapsed, surfaces: measuredCount, pixels: measuredPixels))
+                }
+            }
+        }
+        buffer.commit()
+    }
+}
