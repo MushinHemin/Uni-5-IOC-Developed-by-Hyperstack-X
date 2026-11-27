@@ -35,4 +35,9 @@ fi
 cd "$project"
 proxy="$(sed -n 's/^PROXY //p' "$sandbox/start.log")"
 control="$(sed -n 's/^CONTROL //p' "$sandbox/start.log")"
-UNI_TEST_ENDPOINT="$endpoint" UNI_TEST_PROXY="$proxy" UNI_TEST_CONTROL="$control" swift test --disable-xctest --arch arm64 --scratch-path "$sandbox/swift-build"
+swift_flags=()
+testing_plugins="$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
+if [[ -d "$testing_plugins" ]]; then
+  swift_flags+=(-Xswiftc -plugin-path -Xswiftc "$testing_plugins")
+fi
+UNI_TEST_VOICE="$sandbox/voice.m4a" UNI_TEST_ENDPOINT="$endpoint" UNI_TEST_PROXY="$proxy" UNI_TEST_CONTROL="$control" swift test --disable-xctest --arch arm64 --scratch-path "$sandbox/swift-build" "${swift_flags[@]}"

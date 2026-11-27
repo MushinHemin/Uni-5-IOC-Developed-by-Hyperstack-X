@@ -76,6 +76,18 @@ public final class ChatSession: ObservableObject {
         let error: String?
     }
 
+    private struct OutgoingMessage {
+        let key = UUID().uuidString
+        let event: String
+        var payload: [String: String]
+        var media: (bytes: Data, mime: String)?
+    }
+
+    @Published public private(set) var unconfirmedRoomIDs: Set<String> = []
+    private var unconfirmedMessages: [String: OutgoingMessage] = [:]
+    private var activeMessage: (roomID: String, message: OutgoingMessage)?
+    private var roomDrafts: [String: String] = [:]
+
     private var transport: UniSocket?
     private var deadline: Task<Void, Never>?
     private var bearerToken: String?
@@ -153,6 +165,7 @@ public final class ChatSession: ObservableObject {
             recovery = nil
             restoreTarget = nil
             uncertainSend = false
+            clearConversationDrafts()
             attempt = 0
             let login = SignIn(account: normalized, password: password, remember: remember, nickname: nickname)
             if nickname == nil { recovery = Recovery(server: server, login: login, userID: nil) }
@@ -315,9 +328,7 @@ public final class ChatSession: ObservableObject {
     public func refreshStickers() { emitAuthenticated("get stickers") }
 
     public func sendSticker(_ sticker: UniSticker, completion: @escaping (SendResult) -> Void) {
-        guard user != nil, room != nil, !isOpening, !isSending else { return }
-        startSend(completion)
-        sendForConfirmation("chat sticker", payload: ["stickerId": sticker.id])
+        submit(OutgoingMessage(event: "chat sticker", payload: ["stickerId": sticker.id]), completion: completion)
     }
 
     public func markRead(through message: UniMessage) {
@@ -510,7 +521,6 @@ public final class ChatSession: ObservableObject {
     }
 
     public func send(_ text: String, completion: @escaping (SendResult) -> Void) {
-        guard user != nil, room != nil, !isOpening, !isSending else { return }
         let content = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         guard content.utf16.count <= 1000 else {
@@ -518,33 +528,94 @@ public final class ChatSession: ObservableObject {
             completion(.rejected)
             return
         }
-        startSend(completion)
-        sendForConfirmation("chat message", payload: ["content": content])
+        submit(OutgoingMessage(event: "chat message", payload: ["content": content]), completion: completion)
     }
 
     public static let maximumImageBytes = MediaUpload.maximumImageBytes
+    public static let maximumVoiceBytes = MediaUpload.maximumVoiceBytes
 
     public func sendImage(_ data: Data, mime: String, completion: @escaping (SendResult) -> Void) {
-        guard user != nil, let room, let endpoint, !isOpening, !isSending else { return }
-        guard let token = bearerToken else {
-            chatNotice = "服务端未提供上传凭据，请重新登录后再发送图片。"
-            completion(.rejected)
-            return
-        }
         guard !data.isEmpty, data.count <= Self.maximumImageBytes, MediaUpload.imageTypes.contains(mime) else {
             chatNotice = "可发送不超过 5 MB 的 JPG、PNG、GIF 或 WebP 图片。"
             completion(.rejected)
             return
         }
-        startSend(completion)
+        submit(OutgoingMessage(event: "chat image", payload: [:], media: (data, mime)), completion: completion)
+    }
+
+    public func sendVoice(_ data: Data, duration: Int, completion: @escaping (SendResult) -> Void) {
+        guard !data.isEmpty, data.count <= Self.maximumVoiceBytes, (1...120).contains(duration) else {
+            chatNotice = "语音须为 1–120 秒，且不能超过 3 MB。"
+            completion(.rejected)
+            return
+        }
+        submit(OutgoingMessage(event: "chat voice", payload: ["duration": String(duration)], media: (data, "audio/mp4")),
+               completion: completion)
+    }
+
+    public func draft(in roomID: String) -> String { roomDrafts[roomID] ?? "" }
+
+    public func setDraft(_ text: String, in roomID: String) {
+        roomDrafts[roomID] = text.isEmpty ? nil : String(text.prefix(4_000))
+    }
+
+    public func retryUnconfirmed(completion: @escaping (SendResult) -> Void) {
+        guard let room, let message = unconfirmedMessages[room.id] else { return }
+        submit(message, completion: completion)
+    }
+
+    public func discardUnconfirmed() {
+        guard let room, !isSending else { return }
+        unconfirmedMessages[room.id] = nil
+        unconfirmedRoomIDs.remove(room.id)
+        chatNotice = nil
+    }
+
+    private func clearConversationDrafts() {
+        roomDrafts.removeAll()
+        unconfirmedMessages.removeAll()
+        unconfirmedRoomIDs.removeAll()
+    }
+
+    private func submit(_ message: OutgoingMessage, completion: @escaping (SendResult) -> Void) {
+        guard user != nil, let room, let endpoint, connectionStatus == .connected, !isOpening, !isSending else {
+            completion(.rejected)
+            return
+        }
+        if let preceding = unconfirmedMessages[room.id], preceding.key != message.key {
+            chatNotice = "请先处理当前会话中待确认的消息。"
+            completion(.rejected)
+            return
+        }
+        if unconfirmedMessages[room.id] == nil, unconfirmedMessages.count >= 8 {
+            chatNotice = "请先处理其他会话中待确认的消息。"
+            completion(.rejected)
+            return
+        }
+        if message.media != nil && bearerToken == nil {
+            chatNotice = "服务端未提供上传凭据，请重新登录后发送附件。"
+            completion(.rejected)
+            return
+        }
+        isSending = true
+        chatNotice = nil
+        self.completion = completion
+        activeMessage = (room.id, message)
+        guard let media = message.media, let token = bearerToken else {
+            sendForConfirmation(message, payload: message.payload)
+            return
+        }
         uploadTask = Task { [weak self] in
             do {
-                let ticket = try await MediaUpload.imageTicket(for: data, mime: mime, endpoint: endpoint, token: token)
+                let ticket = try await MediaUpload.ticket(for: media.bytes, mime: media.mime, event: message.event,
+                                                          endpoint: endpoint, token: token)
                 guard let self, !Task.isCancelled, bearerToken == token, self.room?.id == room.id else { return }
-                sendForConfirmation("chat image", payload: ["base64": ticket])
+                var payload = message.payload
+                payload["base64"] = ticket
+                sendForConfirmation(message, payload: payload)
             } catch {
                 guard let self, !Task.isCancelled, bearerToken == token else { return }
-                let notice = (error as? MediaUpload.Failure)?.message ?? "图片上传失败，请检查网络后重试。"
+                let notice = (error as? MediaUpload.Failure)?.message ?? "媒体上传失败，请检查网络后重试。"
                 finishSend(.rejected, notice: notice)
             }
         }
@@ -557,21 +628,15 @@ public final class ChatSession: ObservableObject {
         emitAuthenticated("message reaction", payload: ["messageId": message.id, "reaction": reaction])
     }
 
-    private func startSend(_ completion: @escaping (SendResult) -> Void) {
-        isSending = true
-        chatNotice = nil
-        self.completion = completion
-    }
-
-    private func sendForConfirmation(_ event: String, payload: [String: String]) {
+    private func sendForConfirmation(_ message: OutgoingMessage, payload: [String: String]) {
         acknowledgement += 1
         var payload = payload
-        payload["clientMessageId"] = UUID().uuidString
+        payload["clientMessageId"] = message.key
         setDeadline(seconds: 12) {
-            $0.finishSend(.uncertain, notice: "未收到发送确认。请先在会话历史中核对，再决定是否重发。")
+            $0.finishSend(.uncertain, notice: "未收到发送确认，可使用原发送编号重试。")
         }
         pendingSendID = acknowledgement
-        transport?.send(event, payload: payload, ack: acknowledgement)
+        transport?.send(message.event, payload: payload, ack: acknowledgement)
     }
 
     private func receive(_ packet: SocketPacket) {
@@ -701,7 +766,7 @@ public final class ChatSession: ObservableObject {
             room = joined.room
             messages = joined.messages
             if uncertainSend {
-                chatNotice = "上次发送未得到确认，请核对会话历史后再决定是否重发。"
+                chatNotice = "上次发送未得到确认，可在原会话使用原发送编号重试。"
                 uncertainSend = false
             }
             canLoadOlder = joined.messages.count >= 300
@@ -860,6 +925,19 @@ public final class ChatSession: ObservableObject {
         uploadTask?.cancel()
         uploadTask = nil
         pendingSendID = nil
+        if let active = activeMessage {
+            switch result {
+            case .confirmed:
+                unconfirmedMessages[active.roomID] = nil
+                unconfirmedRoomIDs.remove(active.roomID)
+            case .uncertain:
+                unconfirmedMessages[active.roomID] = active.message
+                unconfirmedRoomIDs.insert(active.roomID)
+            case .rejected:
+                break
+            }
+        }
+        activeMessage = nil
         isSending = false
         if let notice { chatNotice = notice }
         let callback = completion
@@ -893,6 +971,7 @@ public final class ChatSession: ObservableObject {
             if preservingRecovery { uncertainSend = true }
             finishSend(.uncertain)
         }
+        if !preservingRecovery { clearConversationDrafts() }
         signIn = nil
         isSigningIn = false
         isOpening = false

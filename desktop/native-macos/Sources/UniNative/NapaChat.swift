@@ -17,7 +17,11 @@ struct NapaChat: View {
     @NapaState private var sortByStars = false
     @NapaState private var anchorBeforeLoading: String?
     @NapaState private var quoted: UniMessage?
-    @NapaState private var attachment: NapaAttachment?
+    @NapaState private var attachments: [NapaAttachment] = []
+    @NapaState private var viewingImage: UniMessage?
+    @NapaState private var jumpTarget: String?
+    @NapaState private var confirmingDiscard = false
+    @StateObject private var voice = FidelityVoice()
     @NapaState private var selectingFile = false
     @NapaState private var showingStickers = false
     @NapaState private var attachmentNotice: String?
@@ -32,7 +36,7 @@ struct NapaChat: View {
                     header
                     NapaRule()
                     thread
-                    if let notice = attachmentNotice ?? session.chatNotice {
+                    if let notice = attachmentNotice ?? voice.notice ?? session.chatNotice {
                         Text(notice).font(.system(size: 13)).foregroundStyle(style.danger)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
                     }
@@ -46,19 +50,33 @@ struct NapaChat: View {
             NapaFooter(inside: false).padding(.top, 3)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .onChange(of: session.room?.id) { _, _ in
-            draft = ""
+        .onAppear {
+            if let roomID = session.room?.id { draft = session.draft(in: roomID) }
+        }
+        .onDisappear { voice.reset() }
+        .onChange(of: session.room?.id) { _, roomID in
+            draft = roomID.map(session.draft(in:)) ?? ""
             pendingNew = false
             quoted = nil
-            attachment = nil
+            attachments = []
+            viewingImage = nil
+            voice.reset()
             attachmentNotice = nil
         }
         .onChange(of: phase) { _, _ in markVisibleRead() }
-        .fileImporter(isPresented: $selectingFile, allowedContentTypes: [.image]) { selection in
+        .fileImporter(isPresented: $selectingFile, allowedContentTypes: [.image], allowsMultipleSelection: true) { selection in
             switch selection {
-            case .success(let url): stageAttachment(url)
+            case .success(let urls): _ = stageAttachments(urls)
             case .failure(let error): attachmentNotice = error.localizedDescription
             }
+        }
+        .sheet(item: $viewingImage) { message in
+            if let content = message.imageContent { FidelityImageViewer(content: content) }
+        }
+        .confirmationDialog("放弃这条待确认的发送？", isPresented: $confirmingDiscard) {
+            Button("放弃重试", role: .destructive) { session.discardUnconfirmed() }
+        } message: {
+            Text("如果服务端已收到消息，它仍会显示在会话中。")
         }
     }
 
@@ -258,6 +276,13 @@ struct NapaChat: View {
                     proxy.scrollTo("thread-end", anchor: .bottom)
                 }
             }
+            .onChange(of: jumpTarget) { _, target in
+                guard let target else { return }
+                withAnimation(style.reduceMotion ? nil : style.motion.response) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+                jumpTarget = nil
+            }
             .onChange(of: session.messages.first?.id) { _, _ in
                 if let anchorBeforeLoading, !session.isLoadingOlder {
                     proxy.scrollTo(anchorBeforeLoading, anchor: .top)
@@ -304,16 +329,35 @@ struct NapaChat: View {
             Text("\(message.displayName ?? message.username) · \(NapaDate.time(message.timestamp))")
                 .font(.system(size: 12)).foregroundStyle(style.secondary)
             if let content = quotedParts(message.text) {
-                Text("引用 " + content.quote)
-                    .font(.system(size: 12)).foregroundStyle(style.secondary).lineLimit(2)
-                    .padding(7)
-                    .background(style.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                let matches = session.messages.filter { $0.id != message.id && quoteHeader(for: $0) == content.quote }
+                Group {
+                    if matches.count == 1, let target = matches.first {
+                        Button("引用 " + content.quote) { jumpTarget = target.id }
+                            .buttonStyle(.plain).help("定位到原消息")
+                    } else {
+                        Text("引用 " + content.quote)
+                    }
+                }
+                .font(.system(size: 12)).foregroundStyle(style.secondary).lineLimit(2)
+                .padding(7)
+                .background(style.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }
             if let path = message.stickerPath {
                 AuroraServerImage(path: path, endpoint: session.endpoint, size: 112)
             } else if let content = message.imageContent, let image = NapaImagePreview.thumbnail(id: (session.endpoint?.origin ?? "") + ":" + message.id, content: content) {
-                Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 330, maxHeight: 250)
-                    .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityLabel("图片消息")
+                Button { viewingImage = message } label: {
+                    Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 330, maxHeight: 250)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain).accessibilityLabel("打开图片原图")
+            } else if let content = message.voiceContent {
+                Button {
+                    voice.togglePlayback(id: message.id, content: content)
+                } label: {
+                    Label("语音 · \(message.duration ?? 0) 秒", systemImage: voice.playingID == message.id ? "stop.fill" : "play.fill")
+                }
+                .buttonStyle(NapaButtonStyle(height: 32))
+                .accessibilityLabel(voice.playingID == message.id ? "停止播放语音" : "播放语音")
             } else {
                 Text(quotedParts(message.text)?.body ?? message.text)
                     .font(.system(size: 16)).lineSpacing(4).textSelection(.enabled)
@@ -353,7 +397,29 @@ struct NapaChat: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let attachment {
+            if let roomID = session.room?.id, session.unconfirmedRoomIDs.contains(roomID) {
+                HStack {
+                    Text("有一条消息待确认").fontWeight(.medium)
+                    Spacer()
+                    Button("放弃重试") { confirmingDiscard = true }
+                    Button("安全重试") { session.retryUnconfirmed { _ in } }
+                }
+                .buttonStyle(NapaButtonStyle(height: 24))
+                .disabled(session.isSending)
+                .font(.system(size: 13)).padding(8).napaField(radius: 10)
+            }
+            if let clip = voice.clip {
+                HStack {
+                    Label("语音 · \(clip.seconds) 秒", systemImage: "waveform")
+                    Spacer()
+                    Button(voice.playingID == "draft" ? "停止试听" : "试听") { voice.preview() }
+                    Button("移除语音") { voice.clearClip() }
+                }
+                .buttonStyle(NapaButtonStyle(height: 24))
+                .disabled(session.isSending)
+                .font(.system(size: 13)).padding(8).napaField(radius: 10)
+            }
+            ForEach(Array(attachments.enumerated()), id: \.offset) { index, attachment in
                 HStack {
                     NapaIcon(name: "photo")
                     VStack(alignment: .leading, spacing: 3) {
@@ -361,7 +427,8 @@ struct NapaChat: View {
                         Text(attachment.name).lineLimit(1)
                     }
                     Spacer()
-                    Button("取消图片") { self.attachment = nil }.buttonStyle(NapaButtonStyle(height: 26))
+                    Button("移除图片") { attachments.remove(at: index) }
+                        .buttonStyle(NapaButtonStyle(height: 26)).disabled(session.isSending)
                 }
                 .font(.system(size: 13)).padding(8).napaField(radius: 10)
             }
@@ -377,14 +444,21 @@ struct NapaChat: View {
                 .font(.system(size: 13)).padding(8).napaField(radius: 10)
             }
             HStack(alignment: .bottom, spacing: 10) {
-                NapaMention(users: orderedUsers.filter { $0.id != session.user?.id }) { draft += "@\($0) " }
-                if size.width > 760 {
-                    Button { selectingFile = true } label: { NapaIcon(name: "photo").frame(width: 40, height: 40) }
-                        .buttonStyle(.plain).napaGlass(.compact, radius: 20)
-                        .help("发送图片").accessibilityLabel("发送图片").disabled(session.isSending)
+                NapaMention(users: orderedUsers.filter { $0.id != session.user?.id }) { updateDraft(draft + "@\($0) ") }
+                Button { selectingFile = true } label: { NapaIcon(name: "photo").frame(width: 40, height: 40) }
+                    .buttonStyle(.plain).napaGlass(.compact, radius: 20)
+                    .help("添加图片").accessibilityLabel("添加图片").disabled(session.isSending)
+                Button {
+                    if voice.isRecording { voice.finish() } else { voice.start() }
+                } label: {
+                    NapaIcon(name: voice.isRecording ? "close" : "voice").frame(width: 40, height: 40)
                 }
+                .buttonStyle(.plain).foregroundStyle(voice.isRecording ? style.danger : style.ink)
+                .napaGlass(.compact, radius: 20)
+                .help(voice.isRecording ? "结束录音" : "开始录音")
+                .accessibilityLabel(voice.isRecording ? "结束录音" : "开始录音")
+                .disabled(session.isSending || voice.clip != nil)
                 if size.width > 860 {
-                    unavailable("voice", "语音消息")
                     Button {
                         session.refreshStickers()
                         showingStickers.toggle()
@@ -393,7 +467,7 @@ struct NapaChat: View {
                     .help("表情包").accessibilityLabel("表情包").disabled(session.isSending)
                     .popover(isPresented: $showingStickers, arrowEdge: .bottom) {
                         AuroraStickerPicker(session: session, insertEmoji: { value in
-                            draft += value
+                            updateDraft(draft + value)
                             showingStickers = false
                         }, send: { sticker in
                             session.sendSticker(sticker) { result in
@@ -408,7 +482,7 @@ struct NapaChat: View {
                             .font(.system(size: 16)).foregroundStyle(style.placeholder)
                             .padding(.leading, 13).padding(.top, 13).allowsHitTesting(false)
                     }
-                    NapaMultiline(text: $draft, active: !session.isSending, onSubmit: send, pasteImage: pasteFromClipboard)
+                    NapaMultiline(text: Binding(get: { draft }, set: updateDraft), active: !session.isSending, onSubmit: send, pasteImage: pasteFromClipboard)
                         .padding(.horizontal, 9).padding(.vertical, 8)
                 }
                 .frame(height: 64).frame(maxWidth: .infinity).napaField(radius: 16)
@@ -416,15 +490,15 @@ struct NapaChat: View {
                     .buttonStyle(NapaButtonStyle(fill: .primary, height: 64, radius: 27))
                     .help("发送").accessibilityLabel("发送")
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled((attachment == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || session.isSending)
+                    .disabled((attachments.isEmpty && voice.clip == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                              || session.isSending || voice.isRecording || session.room.map { session.unconfirmedRoomIDs.contains($0.id) } == true)
             }
         }
         .padding(13)
         .napaGlass(.composer, radius: 28)
         .dropDestination(for: URL.self) { candidates, _ in
-            guard let url = candidates.first, !session.isSending else { return false }
-            stageAttachment(url)
-            return true
+            guard !session.isSending else { return false }
+            return stageAttachments(candidates)
         }
     }
 
@@ -439,7 +513,11 @@ struct NapaChat: View {
         guard !session.isSending else { return false }
         do {
             guard let image = try NapaAttachment(pasteboard: .general, limit: ChatSession.maximumImageBytes) else { return false }
-            attachment = image
+            guard attachments.count < 5 else {
+                attachmentNotice = "每次最多准备 5 张图片。"
+                return true
+            }
+            attachments.append(image)
             attachmentNotice = nil
             return true
         } catch {
@@ -448,36 +526,60 @@ struct NapaChat: View {
         }
     }
 
-    private func stageAttachment(_ url: URL) {
-        do {
-            attachment = try NapaAttachment(url: url, limit: ChatSession.maximumImageBytes)
-            attachmentNotice = nil
-        } catch { attachmentNotice = error.localizedDescription }
+    private func stageAttachments(_ urls: [URL]) -> Bool {
+        attachmentNotice = nil
+        var stagedAny = false
+        for url in urls {
+            guard attachments.count < 5 else {
+                attachmentNotice = "每次最多准备 5 张图片。"
+                break
+            }
+            do {
+                attachments.append(try NapaAttachment(url: url, limit: ChatSession.maximumImageBytes))
+                stagedAny = true
+            } catch {
+                attachmentNotice = error.localizedDescription
+            }
+        }
+        return stagedAny
+    }
+
+    private func updateDraft(_ text: String) {
+        draft = text
+        if let roomID = session.room?.id { session.setDraft(text, in: roomID) }
     }
 
     private func send() {
-        if let attachment {
+        guard !voice.isRecording, !session.isSending else { return }
+        if let clip = voice.clip {
+            session.sendVoice(clip.data, duration: clip.seconds) { result in
+                if case .rejected = result { return }
+                voice.clearClip()
+            }
+            return
+        }
+        if let attachment = attachments.first {
             attachmentNotice = nil
             session.sendImage(attachment.bytes, mime: attachment.mime) { result in
-                if case .confirmed = result { self.attachment = nil }
+                if case .rejected = result { return }
+                if !attachments.isEmpty { attachments.removeFirst() }
+                if case .confirmed = result, !attachments.isEmpty { send() }
             }
             return
         }
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let content: String
-        if let quoted {
-            let name = (quoted.displayName ?? quoted.username).replacingOccurrences(of: ":", with: "：")
-            let excerpt = quoted.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            content = "> 引用 \(name): \(excerpt.prefix(80))\n\n" + draft
-        } else {
-            content = draft
+        let content = quoted.map { "> 引用 " + quoteHeader(for: $0) + "\n\n" + draft } ?? draft
+        session.send(content) { result in
+            if case .rejected = result { return }
+            updateDraft("")
+            quoted = nil
         }
-        session.send(content) {
-            if case .confirmed = $0 {
-                draft = ""
-                quoted = nil
-            }
-        }
+    }
+
+    private func quoteHeader(for message: UniMessage) -> String {
+        let name = (message.displayName ?? message.username).replacingOccurrences(of: ":", with: "：")
+        let excerpt = message.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return "\(name): \(excerpt.prefix(80))"
     }
 
     private func quotedParts(_ text: String) -> (quote: String, body: String)? {

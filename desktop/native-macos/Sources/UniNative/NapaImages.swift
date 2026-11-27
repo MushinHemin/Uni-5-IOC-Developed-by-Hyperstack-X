@@ -125,3 +125,75 @@ struct AuroraServerImage: View {
         }
     }
 }
+
+struct FidelityImageViewer: View {
+    let content: String
+    @Environment(\.dismiss) private var dismiss
+    @NapaState private var zoom = 1.0
+    @GestureState private var pinch = 1.0
+    @NapaState private var source: Data?
+    @NapaState private var original: NSImage?
+    @NapaState private var notice: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Text("图片预览").font(.headline)
+                Spacer()
+                Button { zoom = max(1, zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
+                    .accessibilityLabel("缩小")
+                Button("\(Int(zoom * 100))%") { zoom = 1 }.help("恢复适合窗口")
+                Button { zoom = min(5, zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
+                    .accessibilityLabel("放大")
+                Button("保存原图", action: save).disabled(source == nil)
+                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            if let original {
+                GeometryReader { proxy in
+                    let fit = min(proxy.size.width / max(1, original.size.width),
+                                  proxy.size.height / max(1, original.size.height))
+                    let scale = min(5, max(1, zoom * pinch))
+                    ScrollView([.horizontal, .vertical]) {
+                        Image(nsImage: original).resizable().scaledToFit()
+                            .frame(width: original.size.width * fit * scale,
+                                   height: original.size.height * fit * scale)
+                            .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
+                            .accessibilityLabel("消息原图")
+                    }
+                    .gesture(MagnifyGesture()
+                        .updating($pinch) { value, state, _ in state = value.magnification }
+                        .onEnded { zoom = min(5, max(1, zoom * $0.magnification)) })
+                }
+                .background(.black.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+            } else {
+                ContentUnavailableView("无法读取原图", systemImage: "photo")
+            }
+            if let notice { Text(notice).foregroundStyle(.red) }
+        }
+        .padding(16)
+        .frame(minWidth: 560, idealWidth: 780, minHeight: 420, idealHeight: 560)
+        .task {
+            guard content.hasPrefix("data:image/"), content.count <= 7_100_000,
+                  let comma = content.firstIndex(of: ","),
+                  let data = Data(base64Encoded: String(content[content.index(after: comma)...])),
+                  let decoded = NSImage(data: data) else { return }
+            source = data
+            original = decoded
+        }
+    }
+
+    private func save() {
+        guard let source,
+              let image = CGImageSourceCreateWithData(source as CFData, nil),
+              let identifier = CGImageSourceGetType(image),
+              let type = UTType(identifier as String) else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [type]
+        panel.nameFieldStringValue = "Uni 图片"
+        panel.begin { result in
+            guard result == .OK, let url = panel.url else { return }
+            do { try source.write(to: url, options: .atomic) }
+            catch { notice = "保存图片失败。\(error.localizedDescription)" }
+        }
+    }
+}

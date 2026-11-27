@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
+const { execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { createRequire } = require('node:module');
@@ -14,6 +15,56 @@ for (const name of files) {
   fs.copyFileSync(path.join(root, name), to);
 }
 fs.symlinkSync(path.join(dependencies, 'node_modules'), path.join(sandbox, 'node_modules'));
+
+// Drop exactly one committed ACK for marked test messages. This hook exists only
+// in the isolated server process and leaves the real persistence handler intact.
+const { Socket } = fromRepo('socket.io');
+const ackToDrop = new WeakMap();
+const droppedKeys = new Set();
+const inbound = Socket.prototype._onpacket;
+const outbound = Socket.prototype.packet;
+Socket.prototype._onpacket = function (packet) {
+  const [event, message] = packet.data || [];
+  if (event === 'chat message' && message?.content?.startsWith('fidelity-confirm-') &&
+      Number.isInteger(packet.id) && message.clientMessageId && !droppedKeys.has(message.clientMessageId)) {
+    ackToDrop.set(this, { id: packet.id, key: message.clientMessageId });
+  }
+  return inbound.call(this, packet);
+};
+Socket.prototype.packet = function (packet, options) {
+  const match = ackToDrop.get(this);
+  if (match && packet.id === match.id && packet.data?.[0]?.ok && packet.data[0].messageId) {
+    ackToDrop.delete(this);
+    droppedKeys.add(match.key);
+    setImmediate(() => this.conn.close());
+    return;
+  }
+  return outbound.call(this, packet, options);
+};
+
+function createVoiceSample() {
+  const rate = 24000;
+  const wave = Buffer.alloc(44 + rate * 2);
+  wave.write('RIFF');
+  wave.writeUInt32LE(wave.length - 8, 4);
+  wave.write('WAVEfmt ', 8);
+  wave.writeUInt32LE(16, 16);
+  wave.writeUInt16LE(1, 20);
+  wave.writeUInt16LE(1, 22);
+  wave.writeUInt32LE(rate, 24);
+  wave.writeUInt32LE(rate * 2, 28);
+  wave.writeUInt16LE(2, 32);
+  wave.writeUInt16LE(16, 34);
+  wave.write('data', 36);
+  wave.writeUInt32LE(rate * 2, 40);
+  for (let sample = 0; sample < rate; sample++) {
+    wave.writeInt16LE(Math.round(2000 * Math.sin(2 * Math.PI * 330 * sample / rate)), 44 + sample * 2);
+  }
+  const source = path.join(sandbox, 'voice.wav');
+  fs.writeFileSync(source, wave);
+  execFileSync('/usr/bin/afconvert', ['-f', 'm4af', '-d', 'aac', source, path.join(sandbox, 'voice.m4a')]);
+}
+createVoiceSample();
 
 process.env.PORT = '0';
 process.env.ADMIN_ACCOUNT = 'fixture_admin';

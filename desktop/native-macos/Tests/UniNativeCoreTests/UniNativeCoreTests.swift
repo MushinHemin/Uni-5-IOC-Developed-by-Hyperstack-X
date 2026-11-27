@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import UniNativeCore
@@ -94,6 +95,20 @@ struct UniNativeCoreTests {
         try await eventually("native HTTP ticket and realtime image delivery") {
             imageConfirmed && alpha.messages.last?.imageContent == "data:image/png;base64," + base64
         }
+
+        let sample = try #require(ProcessInfo.processInfo.environment["UNI_TEST_VOICE"])
+        let clip = try Data(contentsOf: URL(fileURLWithPath: sample))
+        var voiceConfirmed = false
+        beta.sendVoice(clip, duration: 1) { if case .confirmed = $0 { voiceConfirmed = true } }
+        try await eventually("native voice upload, database ACK and live delivery") {
+            voiceConfirmed && alpha.messages.contains { $0.voiceContent?.hasPrefix("data:audio/mp4;") == true }
+        }
+        let received = try #require(alpha.messages.first { $0.voiceContent != nil })
+        let encoded = try #require(received.voiceContent?.split(separator: ",", maxSplits: 1).last)
+        let returned = try #require(Data(base64Encoded: String(encoded)))
+        #expect(returned == clip)
+        #expect(received.duration == 1)
+        #expect(try AVAudioPlayer(data: returned).duration > 0.9)
 
         let betaUser = try #require(alpha.targets.first { $0.serverID == beta.user?.id })
         alpha.open(betaUser)
@@ -236,6 +251,21 @@ struct UniNativeCoreTests {
         try await eventually("reauthenticated only the original identity and room") {
             chat.user?.id == owner && chat.room?.id == "club-91" && chat.connectionStatus == .connected
         }
+        chat.setDraft("未发送的草稿", in: "club-91")
+        let unique = "fidelity-confirm-" + UUID().uuidString
+        var lost = false
+        chat.send(unique) { if case .uncertain = $0 { lost = true } }
+        try await eventually("lost ACK recovery with authoritative message in restored history") {
+            lost && chat.unconfirmedRoomIDs.contains("club-91") && chat.room?.id == "club-91" &&
+                chat.messages.contains { $0.text == unique }
+        }
+        #expect(chat.draft(in: "club-91") == "未发送的草稿")
+        let originalID = try #require(chat.messages.first { $0.text == unique }?.id)
+        var recovered = false
+        chat.retryUnconfirmed { if case .confirmed = $0 { recovered = true } }
+        try await eventually("retry receives a duplicate ACK from the server") { recovered }
+        #expect(!chat.unconfirmedRoomIDs.contains("club-91"))
+        #expect(chat.messages.filter { $0.text == unique }.map(\.id) == [originalID])
         chat.willSleep()
         #expect(chat.connectionStatus == .sleeping)
         #expect(chat.user == nil)
@@ -245,6 +275,8 @@ struct UniNativeCoreTests {
         }
         chat.logOut()
         #expect(!chat.reconnectNow())
+        #expect(chat.draft(in: "club-91").isEmpty)
+        #expect(chat.unconfirmedRoomIDs.isEmpty)
     }
 
     @MainActor

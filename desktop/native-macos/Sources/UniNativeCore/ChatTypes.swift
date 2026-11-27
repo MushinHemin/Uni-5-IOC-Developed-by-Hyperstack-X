@@ -32,12 +32,17 @@ public struct UniMessage: Decodable, Identifiable {
     let type: String
     let content: String?
     public let recalled: Bool?
+    public let duration: Int?
     public var reactions: [UniReaction]?
 
     public var stickerPath: String? { type == "sticker" && recalled != true ? content : nil }
 
     public var imageContent: String? {
         type == "image" && recalled != true ? content : nil
+    }
+
+    public var voiceContent: String? {
+        type == "voice" && recalled != true ? content : nil
     }
 
     public var text: String {

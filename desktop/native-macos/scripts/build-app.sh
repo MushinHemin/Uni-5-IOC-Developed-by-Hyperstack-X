@@ -38,7 +38,7 @@ install -m 755 "$bin" "$bundle/Contents/MacOS/UniNative"
 install -m 644 "$project/Info.plist" "$bundle/Contents/Info.plist"
 plutil -lint "$bundle/Contents/Info.plist" >&2
 [[ "$(lipo -archs "$bundle/Contents/MacOS/UniNative")" == arm64 ]]
-codesign --force --sign - --options runtime "$bundle" >&2
+codesign --force --sign - --options runtime --entitlements "$project/UniNative.entitlements" "$bundle" >&2
 codesign --verify --strict --verbose=2 "$bundle" >&2
 mv -n "$bundle" "$app"
 [[ ! -e "$bundle" ]]
