@@ -43,6 +43,7 @@ struct NapaPreferences: View {
     @Binding var reduceTransparency: Bool
     @Binding var reduceMotion: Bool
     @Binding var sound: Bool
+    @Binding var desktopNotices: Bool
     @Binding var remember: Bool
     let address: String
     let defaultAddress: String
@@ -50,6 +51,8 @@ struct NapaPreferences: View {
     let keychain: (Bool) -> String
     let switchAccount: () -> Void
     let openProfile: (String) -> Void
+    let openNetwork: () -> Void
+    let openAppearance: () -> Void
     @NapaState private var advanced = false
     @NapaState private var server = ""
     @NapaState private var bio = ""
@@ -95,11 +98,15 @@ struct NapaPreferences: View {
                 .font(.system(size: 12)).foregroundStyle(style.secondary)
                 Toggle("减少透明度（关闭时跟随系统）", isOn: $reduceTransparency)
                 Toggle("减少动效（关闭时跟随系统）", isOn: $reduceMotion)
+                Button("高级外观", action: openAppearance).buttonStyle(NapaButtonStyle(height: 32))
             }
-            NapaPanelSection("消息提示音") { Toggle("播放消息提示音", isOn: $sound) }
+            NapaPanelSection("消息与通知") {
+                Toggle("播放消息提示音", isOn: $sound)
+                Toggle("应用在后台时发送系统通知", isOn: $desktopNotices)
+            }
             NapaPanelSection("网络与状态") {
-                Text(session.user == nil ? "等待登录" : "已连接 · " + (session.user?.isAdmin == true ? "管理员" : "普通用户"))
-                    .foregroundStyle(style.secondary)
+                AuroraConnectionIndicator(session: session, open: openNetwork)
+                Button("高级网络诊断", action: openNetwork).buttonStyle(NapaButtonStyle(height: 32))
             }
             NapaPanelSection("账号操作") {
                 Toggle("登录成功后将密码存入 Mac 钥匙串", isOn: $remember)

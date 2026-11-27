@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniNativeCore
+import UserNotifications
 
 @main
 struct UniNativeApp: App {
@@ -33,8 +34,8 @@ private struct WindowConfiguration: NSViewRepresentable {
             window?.titlebarAppearsTransparent = true
             window?.titleVisibility = .hidden
             window?.isMovableByWindowBackground = true
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["UNI_QA_PAGE"] != nil {
+            #if DEBUG || UNI_AURORA_BENCH
+            if ProcessInfo.processInfo.environment["UNI_QA_PAGE"] != nil || ProcessInfo.processInfo.environment["UNI_BENCH_ORIGIN"] != nil {
                 DispatchQueue.main.async { [weak window] in
                     window?.setContentSize(NSSize(width: 1180, height: 740))
                     window?.center()
@@ -49,7 +50,7 @@ private struct WindowConfiguration: NSViewRepresentable {
 
 enum NapaPage: Hashable { case auth, home, lobby, chat, forum, workspace, admin }
 enum NapaOverlay: String, Identifiable {
-    case settings, notices, bulletins, profile, search
+    case settings, notices, bulletins, profile, search, network, appearance
     var id: String { rawValue }
 }
 
@@ -65,14 +66,18 @@ struct NapaActions {
 
 struct NapaWindow: View {
     @ObservedObject var session: ChatSession
+    @StateObject private var connectionWatch = MacConnectionWatch()
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.accessibilityReduceTransparency) private var systemTransparency
     @Environment(\.accessibilityReduceMotion) private var systemMotion
     @AppStorage("napa-theme") private var theme: NapaTheme = .system
     @AppStorage("napa-glass") private var glass = 0.5
+    @AppStorage("aurora-appearance-v1") private var opticalPreferences = Data()
+    @NapaState private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @AppStorage("napa-reduce-transparency") private var reduceTransparency = false
     @AppStorage("napa-reduce-motion") private var reduceMotion = false
     @AppStorage("napa-sound") private var sound = false
+    @AppStorage("aurora-system-notifications") private var desktopNotices = false
     @AppStorage("lastServer") private var customServer = ""
     @AppStorage("lastAccount") private var account = ""
     @AppStorage("napa-remember") private var remember = false
@@ -86,13 +91,27 @@ struct NapaWindow: View {
     @NapaState private var confirmSwitch = false
     @NapaState private var showcaseEditor = false
     @NapaState private var transientTheme: NapaTheme?
+    #if UNI_AURORA_BENCH
+    @NapaState private var transientAppearance: AuroraAppearance?
+    #endif
 
     private static let defaultAddress = Bundle.main.object(forInfoDictionaryKey: "UniDefaultServer") as? String ?? ""
     private var resolvedServer: String { customServer.isEmpty ? Self.defaultAddress : customServer }
+    private var appearance: Binding<AuroraAppearance> {
+        Binding(get: { AuroraAppearance.decode(opticalPreferences) }, set: {
+            if let value = try? JSONEncoder().encode($0) { opticalPreferences = value }
+        })
+    }
+
     private var chosenTheme: NapaTheme { transientTheme ?? theme }
     private var style: NapaStyle {
-        NapaStyle(dark: (chosenTheme.scheme ?? systemScheme) == .dark, reduceTransparency: reduceTransparency || systemTransparency,
-                  reduceMotion: reduceMotion || systemMotion, glass: glass)
+        #if UNI_AURORA_BENCH
+        let optics = transientAppearance ?? appearance.wrappedValue
+        #else
+        let optics = appearance.wrappedValue
+        #endif
+        return NapaStyle(dark: (chosenTheme.scheme ?? systemScheme) == .dark, reduceTransparency: reduceTransparency || systemTransparency,
+                  reduceMotion: reduceMotion || systemMotion, glass: glass, appearance: optics, lowPower: lowPower)
     }
     private var actions: NapaActions {
         NapaActions(appearance: toggleTheme, show: show, switchAccount: switchAccount, navigate: navigate,
@@ -103,6 +122,72 @@ struct NapaWindow: View {
     }
 
     var body: some View {
+        watchedScene
+            .onChange(of: account) { _, _ in
+                if session.user == nil { session.logOut() }
+                password = ""
+                status = nil
+            }
+            .onChange(of: customServer) { _, _ in password = ""; status = nil }
+            .confirmationDialog("切换用户", isPresented: $confirmSwitch, titleVisibility: .visible) {
+                Button("退出当前账号", role: .destructive) { session.logOut() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("退出后可用其他 Uni 账号登录。")
+            }
+            .task { await startWindowServices() }
+    }
+
+    private var watchedScene: some View {
+        visualScene
+            .onChange(of: max(session.unreadNotices, session.unreadChat)) { _, count in
+                NSApp.dockTile.badgeLabel = count > 0 ? (count > 99 ? "99+" : String(count)) : nil
+            }
+            .onChange(of: desktopNotices) { _, enabled in
+                if enabled { Task { await authorizeNotifications() } }
+            }
+            .onChange(of: session.incomingNotice?.id) { _, id in
+                if let id { notifyInBackground(id) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in session.willSleep() }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in session.didWake() }
+    }
+
+    private func authorizeNotifications() async {
+        let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge])) == true
+        if !allowed { desktopNotices = false }
+    }
+
+    private func notifyInBackground(_ id: String) {
+        guard desktopNotices, !NSApp.isActive else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Uni 5.6 Napa Valley"
+        content.body = "收到一条新通知"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil),
+                                               withCompletionHandler: nil)
+    }
+
+    private func startWindowServices() async {
+        connectionWatch.start(for: session)
+        #if DEBUG
+        await driveVisualFixture()
+        #endif
+        #if UNI_AURORA_BENCH
+        if AuroraBenchmark.requested {
+            transientTheme = .light
+            await AuroraBenchmark.run(session: session, navigate: navigate, selectQuality: { quality in
+                var options = AuroraAppearance()
+                options.quality = quality
+                transientAppearance = options
+            })
+        }
+        #endif
+    }
+
+    private var visualScene: some View {
         GeometryReader { proxy in
             ZStack {
                 NapaWallpaper(size: proxy.size)
@@ -138,19 +223,6 @@ struct NapaWindow: View {
             guard previous != nil, sound, let last = session.messages.last, last.userId != session.user?.id else { return }
             if NSApp.isActive { NSSound(named: "Tink")?.play() }
         }
-        .onChange(of: account) { _, _ in password = ""; status = nil }
-        .onChange(of: customServer) { _, _ in password = ""; status = nil }
-        .confirmationDialog("切换用户", isPresented: $confirmSwitch, titleVisibility: .visible) {
-            Button("退出当前账号", role: .destructive) { session.logOut() }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("退出后可用其他 Uni 账号登录。")
-        }
-        .task {
-            #if DEBUG
-            await driveVisualFixture()
-            #endif
-        }
     }
 
     @ViewBuilder private func pageContent(_ size: CGSize) -> some View {
@@ -159,7 +231,7 @@ struct NapaWindow: View {
             switch page {
             case .auth:
                 NapaLogin(account: $account, password: $password, nickname: $nickname, registration: $registration,
-                          isBusy: session.isSigningIn, notice: status ?? session.signInNotice,
+                          isBusy: session.isSigningIn, notice: status ?? session.signInNotice, session: session,
                           onSubmit: submit, actions: actions)
             case .home:
                 NapaHome(session: session, actions: actions, size: stage)
@@ -175,9 +247,7 @@ struct NapaWindow: View {
                 NapaAdmin(session: session, actions: actions, size: stage)
             }
         }
-        .transition(style.reduceMotion ? .identity : .asymmetric(
-            insertion: .opacity.combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 25)),
-            removal: .opacity.combined(with: .scale(scale: 1.045)).combined(with: .offset(y: -34))))
+        .transition(style.motion.page)
     }
 
     private func navigate(_ next: NapaPage) {
@@ -223,7 +293,15 @@ struct NapaWindow: View {
     }
 
     private func switchAccount() {
-        if session.user != nil { confirmSwitch = true } else { account = ""; password = ""; nickname = ""; status = nil }
+        if session.user != nil {
+            confirmSwitch = true
+        } else {
+            session.logOut()
+            account = ""
+            password = ""
+            nickname = ""
+            status = nil
+        }
     }
 
     private func openChat(_ target: ChatTarget) {
@@ -244,9 +322,10 @@ struct NapaWindow: View {
             switch panel {
             case .settings:
                 NapaPreferences(session: session, theme: $theme, glass: $glass, reduceTransparency: $reduceTransparency,
-                                reduceMotion: $reduceMotion, sound: $sound, remember: $remember,
+                                reduceMotion: $reduceMotion, sound: $sound, desktopNotices: $desktopNotices, remember: $remember,
                                 address: customServer, defaultAddress: Self.defaultAddress, saveAddress: saveAddress,
-                                keychain: useKeychain, switchAccount: switchAccount, openProfile: actions.profile)
+                                keychain: useKeychain, switchAccount: switchAccount, openProfile: actions.profile, openNetwork: { show(.network) },
+                                openAppearance: { show(.appearance) })
             case .notices:
                 NapaNotifications(session: session, open: jump)
             case .bulletins:
@@ -255,13 +334,19 @@ struct NapaWindow: View {
                 NapaProfile(session: session, openChat: openChat)
             case .search:
                 NapaSearch(session: session, query: $searchText, open: jump)
+            case .network:
+                AuroraNetworkPanel(session: session, address: resolvedServer)
+            case .appearance:
+                AuroraAppearancePanel(appearance: appearance)
             }
         }
-        .transition(style.reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.97)))
+        .transition(style.motion.popup)
     }
 
     private func overlayTitle(_ panel: NapaOverlay) -> String {
         switch panel {
+        case .network: "高级网络诊断"
+        case .appearance: "高级外观"
         case .settings: "账户与设置"
         case .notices: "通知"
         case .bulletins: "公告信箱"
@@ -274,7 +359,7 @@ struct NapaWindow: View {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             customServer = value.isEmpty ? "" : try ServerAddress(value).origin
-            if session.user != nil { session.logOut() }
+            session.logOut()
             return "已保存服务器设置。"
         } catch {
             return error.localizedDescription

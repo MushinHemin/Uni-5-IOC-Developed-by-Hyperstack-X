@@ -1,6 +1,8 @@
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
+import SwiftUI
+import UniNativeCore
 
 struct NapaAttachment {
     let name: String
@@ -22,6 +24,39 @@ struct NapaAttachment {
         self.name = url.lastPathComponent
         self.bytes = data
         self.mime = mime
+    }
+
+    init?(pasteboard: NSPasteboard, limit: Int) throws {
+        if let jpeg = pasteboard.data(forType: NSPasteboard.PasteboardType("public.jpeg")), !jpeg.isEmpty {
+            guard jpeg.count <= limit else { throw Failure("剪贴板图片超过 5 MB。") }
+            self.name = "剪贴板图片.jpg"
+            self.bytes = jpeg
+            self.mime = "image/jpeg"
+            return
+        }
+        if let png = pasteboard.data(forType: .png), !png.isEmpty {
+            guard png.count <= limit else { throw Failure("剪贴板图片超过 5 MB。") }
+            self.name = "剪贴板图片.png"
+            self.bytes = png
+            self.mime = "image/png"
+            return
+        }
+        guard let tiff = pasteboard.data(forType: .tiff) else { return nil }
+        guard tiff.count <= 50 * 1024 * 1024,
+              let source = CGImageSourceCreateWithData(tiff as CFData, nil) else { throw Failure("无法读取剪贴板图片。") }
+        let settings = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 1650] as CFDictionary
+        let encoded = NSMutableData()
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, settings),
+              let destination = CGImageDestinationCreateWithData(encoded, UTType.png.identifier as CFString, 1, nil) else {
+            throw Failure("无法编码剪贴板图片。")
+        }
+        CGImageDestinationAddImage(destination, thumbnail, nil)
+        guard CGImageDestinationFinalize(destination), encoded.length <= limit else { throw Failure("剪贴板图片超过 5 MB。") }
+        self.name = "剪贴板图片.png"
+        self.bytes = encoded as Data
+        self.mime = "image/png"
     }
 
     struct Failure: LocalizedError {
@@ -49,5 +84,44 @@ enum NapaImagePreview {
         cache.totalCostLimit = 24 * 1024 * 1024
         cache.setObject(preview, forKey: key, cost: image.width * image.height * 4)
         return preview
+    }
+}
+
+struct AuroraServerImage: View {
+    let path: String
+    let endpoint: ServerAddress?
+    var size: CGFloat = 72
+    @NapaState private var image: NSImage?
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 12 * 1024 * 1024
+        return cache
+    }()
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFit().accessibilityLabel("表情")
+            } else {
+                NapaIcon(name: "sticker", size: 22).accessibilityLabel("表情预览")
+            }
+        }
+        .frame(width: size, height: size)
+        .task(id: (endpoint?.origin ?? "") + path) {
+            guard let endpoint else { return }
+            let key = (endpoint.origin + path) as NSString
+            if let cached = Self.cache.object(forKey: key) {
+                image = cached
+            } else if let data = await ServerAsset.image(path, from: endpoint), !Task.isCancelled,
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceThumbnailMaxPixelSize: 300
+                      ] as CFDictionary) {
+                let preview = NSImage(cgImage: thumbnail, size: .init(width: thumbnail.width, height: thumbnail.height))
+                Self.cache.setObject(preview, forKey: key, cost: thumbnail.width * thumbnail.height * 4)
+                image = preview
+            }
+        }
     }
 }

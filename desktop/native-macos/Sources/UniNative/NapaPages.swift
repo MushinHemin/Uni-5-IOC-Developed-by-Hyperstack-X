@@ -36,7 +36,7 @@ struct NapaHome: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("UNI 5 SONOMA").font(.system(size: 13, weight: .heavy)).tracking(1.1)
+                Text("UNI 5.6 NAPA VALLEY").font(.system(size: 13, weight: .heavy)).tracking(1.1)
                     .foregroundStyle(style.secondary)
                 Text("欢迎回来，\(session.user?.name ?? "")")
                     .font(.system(size: min(52, size.width * 0.055), weight: .bold))
@@ -155,8 +155,8 @@ private struct NapaDestination: View {
                         Text(title).font(.system(size: 24, weight: .bold))
                         Text(note).font(.system(size: 16, weight: .medium)).lineSpacing(3)
                     }
-                    .foregroundStyle(style.reduceTransparency ? style.ink : Color(hex: 0xf5f9ff))
-                    .shadow(color: style.reduceTransparency ? .clear : .black.opacity(0.28), radius: 4, y: 1)
+                    .foregroundStyle(!style.useOptics ? style.ink : Color(hex: 0xf5f9ff))
+                    .shadow(color: !style.useOptics ? .clear : .black.opacity(0.28), radius: 4, y: 1)
                     .background(measure("text"))
                 }
                 Spacer(minLength: 8)
@@ -164,9 +164,9 @@ private struct NapaDestination: View {
                     ForEach(tags, id: \.self) { tag in
                         Text(tag).font(.system(size: 12, weight: .heavy))
                             .padding(.horizontal, 10).frame(height: 28)
-                            .foregroundStyle(style.reduceTransparency ? style.ink :
+                            .foregroundStyle(!style.useOptics ? style.ink :
                                                 Color(hex: metaLight ? 0xf5f9ff : 0x16263d))
-                            .shadow(color: style.reduceTransparency || !metaLight ? .clear : .black.opacity(0.40), radius: 4)
+                            .shadow(color: !style.useOptics || !metaLight ? .clear : .black.opacity(0.40), radius: 4)
                     }
                 }
                 .background(measure("meta"))
@@ -177,8 +177,9 @@ private struct NapaDestination: View {
             .onPreferenceChange(CrystalBounds.self) { measured = $0 }
             .contentShape(RoundedRectangle(cornerRadius: radius))
             .background {
-                NapaCrystalSurface(radius: radius, textRect: measured["text"] ?? .zero,
+                NapaCrystalSurface(radius: radius, optics: style.optics, textRect: measured["text"] ?? .zero,
                                    metaRect: measured["meta"] ?? .zero, metaLight: metaLight)
+                    .animation(style.motion.material, value: style.optics)
             }
             .napaGlass(.lens, radius: radius)
         }

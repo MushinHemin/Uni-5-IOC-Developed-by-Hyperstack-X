@@ -19,6 +19,7 @@ struct NapaChat: View {
     @NapaState private var quoted: UniMessage?
     @NapaState private var attachment: NapaAttachment?
     @NapaState private var selectingFile = false
+    @NapaState private var showingStickers = false
     @NapaState private var attachmentNotice: String?
 
     var body: some View {
@@ -67,7 +68,7 @@ struct NapaChat: View {
                 Text("U").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
                     .frame(width: 42, height: 42).background(style.blue, in: RoundedRectangle(cornerRadius: 11))
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Uni 5 Sonoma").font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("Uni 5.6 Napa Valley").font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                     Text("\(session.user?.name ?? "") 已加入").font(.system(size: 13)).foregroundStyle(style.secondary)
                 }
                 Spacer(minLength: 0)
@@ -173,12 +174,8 @@ struct NapaChat: View {
             NapaIconButton(icon: "back", title: "返回", showTitle: size.width > 900) { leave(.home) }.disabled(session.isSending)
             Button("会话") { leave(.lobby) }.buttonStyle(NapaButtonStyle()).disabled(session.isSending)
             if size.width >= 940 {
-                HStack(spacing: 7) {
-                    Circle().fill(Color(hex: 0x00a46f)).frame(width: 8, height: 8)
-                    Text("已连接")
-                }
-                .font(.system(size: 13)).foregroundStyle(style.secondary)
-                .padding(.horizontal, 10).frame(height: 35).napaGlass(.compact, radius: 16)
+                AuroraConnectionIndicator(session: session) { actions.show(.network) }
+                    .padding(.horizontal, 10).frame(height: 35).napaGlass(.compact, radius: 16)
             }
         }
         .padding(.horizontal, 22)
@@ -206,6 +203,8 @@ struct NapaChat: View {
                         }
                         ForEach(session.messages) { message in
                             messageRow(message)
+                                .modifier(AuroraMessageArrival(active: session.latestLiveMessageID == message.id,
+                                                               own: message.userId == session.user?.id))
                                 .id(message.id)
                         }
                         if let activity = session.roomActivity {
@@ -243,6 +242,16 @@ struct NapaChat: View {
                     .buttonStyle(NapaButtonStyle(fill: .selected)).padding(17)
                 }
             }
+            #if UNI_AURORA_BENCH
+            .onReceive(NotificationCenter.default.publisher(for: .auroraBenchScroll)) { event in
+                guard let top = event.object as? Bool else { return }
+                if top, let first = session.messages.first?.id {
+                    withAnimation(style.motion.response) { proxy.scrollTo(first, anchor: .top) }
+                } else {
+                    withAnimation(style.motion.response) { proxy.scrollTo("thread-end", anchor: .bottom) }
+                }
+            }
+            #endif
             .task(id: session.room?.id) {
                 if session.messages.count > 3 {
                     try? await Task.sleep(for: .milliseconds(100))
@@ -300,7 +309,9 @@ struct NapaChat: View {
                     .padding(7)
                     .background(style.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }
-            if let content = message.imageContent, let image = NapaImagePreview.thumbnail(id: (session.endpoint?.origin ?? "") + ":" + message.id, content: content) {
+            if let path = message.stickerPath {
+                AuroraServerImage(path: path, endpoint: session.endpoint, size: 112)
+            } else if let content = message.imageContent, let image = NapaImagePreview.thumbnail(id: (session.endpoint?.origin ?? "") + ":" + message.id, content: content) {
                 Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 330, maxHeight: 250)
                     .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityLabel("图片消息")
             } else {
@@ -323,9 +334,20 @@ struct NapaChat: View {
         .overlay(shape.strokeBorder(style.line.opacity(0.55), lineWidth: 1).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
         .contextMenu {
-            Button("复制消息") { copy(message.text) }
-            Button("引用消息") { quoted = message }
-            if mine && message.text != "消息已撤回" { Button("撤回消息") { session.recall(message) } }
+            Button("回复并引用") { quoted = message }
+            Menu("消息操作") {
+                Button("复制文字") { copy(message.text) }
+                if mine && message.recalled != true {
+                    Button("撤回消息", role: .destructive) { session.recall(message) }
+                }
+                if message.recalled != true {
+                    Menu("添加 Reaction") {
+                        ForEach(ChatSession.reactions, id: \.self) { value in
+                            Button(value) { session.react(value, to: message) }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -363,7 +385,22 @@ struct NapaChat: View {
                 }
                 if size.width > 860 {
                     unavailable("voice", "语音消息")
-                    unavailable("sticker", "表情包")
+                    Button {
+                        session.refreshStickers()
+                        showingStickers.toggle()
+                    } label: { NapaIcon(name: "sticker").frame(width: 40, height: 40) }
+                    .buttonStyle(.plain).napaGlass(.compact, radius: 20)
+                    .help("表情包").accessibilityLabel("表情包").disabled(session.isSending)
+                    .popover(isPresented: $showingStickers, arrowEdge: .bottom) {
+                        AuroraStickerPicker(session: session, insertEmoji: { value in
+                            draft += value
+                            showingStickers = false
+                        }, send: { sticker in
+                            session.sendSticker(sticker) { result in
+                                if case .confirmed = result { showingStickers = false }
+                            }
+                        })
+                    }
                 }
                 ZStack(alignment: .topLeading) {
                     if draft.isEmpty {
@@ -371,7 +408,7 @@ struct NapaChat: View {
                             .font(.system(size: 16)).foregroundStyle(style.placeholder)
                             .padding(.leading, 13).padding(.top, 13).allowsHitTesting(false)
                     }
-                    NapaMultiline(text: $draft, active: !session.isSending, onSubmit: send)
+                    NapaMultiline(text: $draft, active: !session.isSending, onSubmit: send, pasteImage: pasteFromClipboard)
                         .padding(.horizontal, 9).padding(.vertical, 8)
                 }
                 .frame(height: 64).frame(maxWidth: .infinity).napaField(radius: 16)
@@ -396,6 +433,19 @@ struct NapaChat: View {
             .frame(width: 40, height: 40).napaGlass(.compact, radius: 20)
             .accessibilityElement().accessibilityLabel("\(title)（本版未开放）")
             .help("\(title) · 本版未开放")
+    }
+
+    private func pasteFromClipboard() -> Bool {
+        guard !session.isSending else { return false }
+        do {
+            guard let image = try NapaAttachment(pasteboard: .general, limit: ChatSession.maximumImageBytes) else { return false }
+            attachment = image
+            attachmentNotice = nil
+            return true
+        } catch {
+            attachmentNotice = error.localizedDescription
+            return true
+        }
     }
 
     private func stageAttachment(_ url: URL) {
@@ -441,6 +491,25 @@ struct NapaChat: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+private struct AuroraMessageArrival: ViewModifier {
+    @Environment(\.napa) private var style
+    let active: Bool
+    let own: Bool
+    @NapaState private var finished = false
+
+    func body(content: Content) -> some View {
+        let animating = active && !style.reduceMotion && !finished
+        content
+            .opacity(animating ? 0.16 : 1)
+            .offset(x: animating ? (own ? 12 : -12) : 0, y: animating ? 5 : 0)
+            .onAppear {
+                if active {
+                    withAnimation(style.motion.spring) { finished = true }
+                }
+            }
     }
 }
 
@@ -538,12 +607,19 @@ struct NapaMultiline: NSViewRepresentable {
     @Binding var text: String
     var active: Bool
     var onSubmit: () -> Void
+    var pasteImage: () -> Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        guard let editor = scroll.documentView as? NSTextView else { return scroll }
+        let scroll = NSScrollView()
+        let editor = AuroraPasteEditor(frame: .zero)
+        editor.isVerticallyResizable = true
+        editor.isHorizontallyResizable = false
+        editor.autoresizingMask = [.width]
+        editor.textContainer?.widthTracksTextView = true
+        editor.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        scroll.documentView = editor
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = false
         editor.backgroundColor = .clear
@@ -556,12 +632,14 @@ struct NapaMultiline: NSViewRepresentable {
         editor.isAutomaticTextReplacementEnabled = false
         editor.setAccessibilityLabel("输入消息")
         editor.delegate = context.coordinator
+        editor.onPasteImage = pasteImage
         return scroll
     }
 
     func updateNSView(_ view: NSScrollView, context: Context) {
         context.coordinator.parent = self
-        guard let editor = view.documentView as? NSTextView else { return }
+        guard let editor = view.documentView as? AuroraPasteEditor else { return }
+        editor.onPasteImage = pasteImage
         editor.isEditable = active
         if editor.string != text { editor.string = text }
     }
@@ -578,5 +656,58 @@ struct NapaMultiline: NSViewRepresentable {
             parent.onSubmit()
             return true
         }
+    }
+}
+
+private final class AuroraPasteEditor: NSTextView {
+    var onPasteImage: (() -> Bool)?
+    override func paste(_ sender: Any?) {
+        if onPasteImage?() != true { super.paste(sender) }
+    }
+}
+
+private struct AuroraStickerPicker: View {
+    @ObservedObject var session: ChatSession
+    let insertEmoji: (String) -> Void
+    let send: (UniSticker) -> Void
+    @NapaState private var section = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("表情", selection: $section) {
+                Text("Emoji").tag(0)
+                Text("官方").tag(1)
+                Text("我的").tag(2)
+            }
+            .pickerStyle(.segmented)
+            if section == 0 {
+                HStack(spacing: 9) {
+                    ForEach(["😊", "👍", "🎉", "❤️", "😂", "⭐", "✨"], id: \.self) { item in
+                        Button(item) { insertEmoji(item) }.buttonStyle(.plain).font(.system(size: 24))
+                    }
+                }
+            } else if let catalog = session.stickers {
+                let stickers = section == 1 ? catalog.official : catalog.personal
+                if stickers.isEmpty {
+                    Text("这里还没有表情。").font(.system(size: 13))
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52))], spacing: 5) {
+                            ForEach(stickers) { sticker in
+                                Button { send(sticker) } label: {
+                                    AuroraServerImage(path: sticker.url, endpoint: session.endpoint, size: 50)
+                                }
+                                .buttonStyle(.plain).help(sticker.title)
+                                .accessibilityLabel(sticker.title)
+                                .disabled(session.isSending)
+                            }
+                        }
+                    }.frame(height: 146)
+                }
+            } else {
+                ProgressView("正在加载表情…")
+            }
+        }
+        .padding(14).frame(width: 295)
     }
 }

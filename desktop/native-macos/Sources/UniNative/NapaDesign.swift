@@ -1,5 +1,7 @@
 import AppKit
 import SwiftUI
+import UniGlassEngine
+import UniMotionEngine
 
 // Resolve the property wrapper on SDKs that also offer a State macro.
 typealias NapaState<T> = SwiftUI.State<T>
@@ -18,6 +20,17 @@ struct NapaStyle {
     let reduceTransparency: Bool
     let reduceMotion: Bool
     let glass: Double
+    var appearance: AuroraAppearance = .init()
+    var lowPower = false
+
+    var useOptics: Bool { !reduceTransparency && appearance.material.preset != .solid }
+    var quality: GlassQuality { appearance.quality.resolved(for: lowPower) }
+    var optics: GlassMaterial {
+        var value = appearance.material
+        value.strength *= 0.65 + 0.7 * glass
+        return value
+    }
+    var motion: UniMotion { UniMotion(speed: appearance.speed, elasticity: appearance.elasticity, reduced: reduceMotion) }
 
     var ink: Color { Color(hex: dark ? 0xf5f7fb : 0x1d1d1f) }
     var secondary: Color { Color(hex: dark ? 0xd9e4f6 : 0x303e52) }
@@ -33,9 +46,9 @@ struct NapaStyle {
         dark ? [Color(hex: 0x3976c2).opacity(0.66), Color(hex: 0x2d69b4).opacity(0.54)]
              : [Color(hex: 0xeaf4ff), Color(hex: 0xe8f2ff)]
     }
-    var navigate: Animation? { reduceMotion ? nil : .timingCurve(0.2, 0.78, 0.2, 1, duration: 0.52) }
-    var fast: Animation? { reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.22) }
-    var spring: Animation? { reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78) }
+    var navigate: Animation? { motion.navigation }
+    var fast: Animation? { motion.response }
+    var spring: Animation? { motion.spring }
 
     static let standard = NapaStyle(dark: false, reduceTransparency: false, reduceMotion: false, glass: 0.5)
 }
@@ -126,7 +139,7 @@ private struct WallpaperSample: View {
 }
 
 enum NapaMaterial {
-    case structure, homeStructure, login, composer, lens, overlay, compact
+    case structure, homeStructure, login, composer, lens, overlay, compact, preview
 }
 
 struct NapaGlass: ViewModifier {
@@ -167,21 +180,32 @@ struct NapaGlass: ViewModifier {
 
     @ViewBuilder
     private var background: some View {
-        if style.reduceTransparency {
+        if !style.useOptics {
             style.opaque
         } else {
             switch role {
             case .homeStructure:
                 style.tint.opacity(0.055)
             case .compact:
-                compactSurface
+                if radius == 22, NapaGraphics.renderer != nil { glassSurface(.toolbar) }
+                else { compactSurface }
             case .overlay:
-                Rectangle().fill(.regularMaterial)
-                    .overlay(style.tint.opacity(style.dark ? 0.68 : 0.54))
-            case .lens:
-                if !NapaCrystalSurface.isAvailable {
-                    lensFallback
+                if NapaGraphics.renderer != nil {
+                    glassSurface(.panel).overlay(style.tint.opacity(style.dark ? 0.50 : 0.42))
+                } else {
+                    Rectangle().fill(.regularMaterial).overlay(style.tint.opacity(style.dark ? 0.68 : 0.54))
                 }
+            case .lens:
+                if NapaGraphics.renderer == nil { lensFallback }
+            case .preview:
+                if NapaGraphics.renderer != nil { glassSurface(.login) }
+                else { Rectangle().fill(.regularMaterial) }
+            case .login where NapaGraphics.renderer != nil:
+                glassSurface(.login)
+            case .composer where NapaGraphics.renderer != nil:
+                glassSurface(.composer)
+            case .structure where NapaGraphics.renderer != nil:
+                glassSurface(.window)
             case .login:
                 ZStack {
                     Rectangle().fill(.ultraThinMaterial).opacity(0.36)
@@ -205,6 +229,11 @@ struct NapaGlass: ViewModifier {
                 }
             }
         }
+    }
+
+    private func glassSurface(_ role: GlassRole) -> some View {
+        NapaCrystalSurface(radius: radius, optics: style.optics, role: role)
+            .animation(style.motion.material, value: style.optics)
     }
 
     private var lensFallback: some View {
@@ -273,7 +302,7 @@ struct NapaButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius)
         configuration.label
-            .font(.system(size: 16, weight: .bold))
+            .font(.system(size: 16, weight: fill == .primary || fill == .selected ? .bold : .semibold))
             .foregroundStyle(fill == .primary ? (style.dark ? Color(hex: 0x061b38) : .white) : fill == .selected ? .white : style.ink)
             .padding(.horizontal, padding)
             .frame(minHeight: height)
@@ -303,7 +332,7 @@ struct NapaButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.976 : 1)
             .onHover { hover = $0 }
             .animation(style.fast, value: hover)
-            .animation(style.fast, value: configuration.isPressed)
+            .animation(style.motion.press, value: configuration.isPressed)
     }
 }
 

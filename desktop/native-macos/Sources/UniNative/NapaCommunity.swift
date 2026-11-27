@@ -10,6 +10,8 @@ struct NapaForum: View {
     @NapaState private var composing = false
     @NapaState private var draftTitle = ""
     @NapaState private var draftBody = ""
+    @NapaState private var draftHTML = ""
+    @StateObject private var formatting = AuroraFormatting()
     @NapaState private var comment = ""
     @NapaState private var preview = false
     @NapaState private var sort = "latest"
@@ -45,18 +47,21 @@ struct NapaForum: View {
             }
         }
         .onAppear {
-            if let draftKey, let saved = UserDefaults.standard.stringArray(forKey: draftKey), saved.count == 2 {
+            if let draftKey, let saved = UserDefaults.standard.stringArray(forKey: draftKey), saved.count >= 2 {
                 draftTitle = saved[0]
                 draftBody = saved[1]
+                draftHTML = saved.count > 2 ? saved[2] : ""
             }
             if startComposer { composing = true }
         }
         .onChange(of: draftTitle) { _, _ in saveDraft() }
         .onChange(of: draftBody) { _, _ in saveDraft() }
+        .onChange(of: draftHTML) { _, _ in saveDraft() }
         .onChange(of: session.forumRevision) { _, _ in
             composing = false
             draftTitle = ""
             draftBody = ""
+            draftHTML = ""
             preview = false
         }
         .onChange(of: session.forumDetail?.post.id) { _, _ in
@@ -112,7 +117,7 @@ struct NapaForum: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    Text(detail.post.contentText).textSelection(.enabled)
+                    richText(detail.post.contentHtml ?? "", fallback: detail.post.contentText).textSelection(.enabled)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading).napaField(radius: 16)
                     HStack {
                         Button((detail.post.likedByMe == true ? "已点赞 " : "点赞 ") + String(detail.post.likeCount ?? 0)) {
@@ -178,8 +183,16 @@ struct NapaForum: View {
         if draftTitle.isEmpty && draftBody.isEmpty {
             UserDefaults.standard.removeObject(forKey: draftKey)
         } else {
-            UserDefaults.standard.set([draftTitle, draftBody], forKey: draftKey)
+            UserDefaults.standard.set([draftTitle, draftBody, draftHTML], forKey: draftKey)
         }
+    }
+
+    private func richText(_ html: String, fallback: String) -> Text {
+        if let attributed = AuroraRichHTML.native(html),
+           let converted = try? AttributedString(attributed, including: \.appKit) {
+            return Text(converted)
+        }
+        return Text(fallback)
     }
 
     private var editor: some View {
@@ -192,18 +205,23 @@ struct NapaForum: View {
                 TextField("帖子标题", text: $draftTitle).textFieldStyle(.plain)
                     .font(.system(size: 25, weight: .bold)).padding(13).napaField(radius: 17)
                 HStack {
+                    ForEach(AuroraFormatting.Format.allCases) { format in
+                        Button(format.label) { formatting.toggle(format) }
+                            .buttonStyle(NapaButtonStyle(height: 32, padding: 10))
+                            .disabled(preview).help(format.rawValue).accessibilityLabel(format.rawValue)
+                    }
+                    Spacer()
                     Button(preview ? "编辑" : "预览") { preview.toggle() }.buttonStyle(NapaButtonStyle())
-                    Text("纯文本编辑").font(.system(size: 13)).foregroundStyle(style.secondary)
                 }
                 if preview {
-                    Text(draftBody).textSelection(.enabled).padding(14)
+                    richText(draftHTML, fallback: draftBody).textSelection(.enabled).padding(14)
                         .frame(maxWidth: .infinity, minHeight: 240, alignment: .topLeading).napaField(radius: 17)
                 } else {
                     ZStack(alignment: .topLeading) {
                         if draftBody.isEmpty {
                             Text("写下你的内容。").foregroundStyle(style.placeholder).padding(13).allowsHitTesting(false)
                         }
-                        TextEditor(text: $draftBody).scrollContentBackground(.hidden).padding(7)
+                        AuroraRichEditor(formatting: formatting, plain: $draftBody, html: $draftHTML).padding(7)
                     }
                     .frame(minHeight: 240).napaField(radius: 17)
                 }
@@ -211,7 +229,7 @@ struct NapaForum: View {
                     Text("正文最多 3000 字。").font(.system(size: 13)).foregroundStyle(style.secondary)
                     Spacer()
                     Button("取消") { composing = false }.buttonStyle(NapaButtonStyle())
-                    Button("发布") { session.publishPost(title: draftTitle, content: draftBody) }
+                    Button("发布") { session.publishPost(title: draftTitle, content: draftBody, html: draftHTML) }
                         .buttonStyle(NapaButtonStyle(fill: .selected))
                 }
                 if let notice = session.communityNotice { Text(notice).foregroundStyle(style.danger) }

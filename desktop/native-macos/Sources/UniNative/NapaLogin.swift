@@ -1,4 +1,6 @@
 import SwiftUI
+import UniNativeCore
+
 
 struct NapaLogin: View {
     @Environment(\.napa) private var style
@@ -8,6 +10,7 @@ struct NapaLogin: View {
     @Binding var registration: Bool
     let isBusy: Bool
     let notice: String?
+    @ObservedObject var session: ChatSession
     let onSubmit: () -> Void
     let actions: NapaActions
 
@@ -32,7 +35,7 @@ struct NapaLogin: View {
                 NapaIconButton(icon: "switch", title: "切换用户", showTitle: true, action: actions.switchAccount)
             }
             .padding(.bottom, 14)
-            Text("进入 Uni 5 Sonoma").font(.system(size: 22, weight: .bold))
+            Text("进入 Uni 5.6 Napa Valley").font(.system(size: 22, weight: .bold))
                 .frame(height: 30, alignment: .leading)
             Text("一个账号，连接频道与私聊。")
                 .font(.system(size: 16)).foregroundStyle(style.secondary)
@@ -77,7 +80,13 @@ struct NapaLogin: View {
                 Text(notice).font(.system(size: 13)).foregroundStyle(style.danger)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 11)
             }
-            NapaRule().padding(.top, 25).padding(.bottom, 2)
+            HStack {
+                AuroraConnectionIndicator(session: session) { actions.show(.network) }
+                Spacer()
+                Button("网络诊断") { actions.show(.network) }.buttonStyle(.link).font(.system(size: 12))
+            }
+            .padding(.top, 12)
+            NapaRule().padding(.top, 12).padding(.bottom, 2)
             NapaFooter(inside: false)
         }
         .padding(.horizontal, 25)

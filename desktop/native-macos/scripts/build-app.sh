@@ -13,15 +13,19 @@ fi
 
 cd "$project"
 configuration="${UNI_BUILD_CONFIGURATION:-release}"
-swift build --arch arm64 --configuration "$configuration" --product UniNative >&2
-bin="$(swift build --arch arm64 --configuration "$configuration" --show-bin-path)/UniNative"
+build_options=()
+if [[ "${UNI_BUILD_BENCHMARK:-0}" == 1 ]]; then
+  build_options=(--scratch-path "$project/.build/aurora-benchmark" -Xswiftc -DUNI_AURORA_BENCH)
+fi
+swift build --arch arm64 --configuration "$configuration" "${build_options[@]}" --product UniNative >&2
+bin="$(swift build --arch arm64 --configuration "$configuration" "${build_options[@]}" --show-bin-path)/UniNative"
 staging="$(mktemp -d "$destination/.uni-native.XXXXXX")"
 trap 'rm -rf -- "$staging"' EXIT
 bundle="$staging/Uni Native.app"
 
 resources="$bundle/Contents/Resources"
 mkdir -p "$bundle/Contents/MacOS" "$resources"
-cp "$project"/Assets/*.png "$project"/Assets/NapaCrystal.metal "$resources/"
+cp "$project"/Assets/*.png "$project"/Assets/UniGlass.metal "$resources/"
 install -m 644 "$project/../../public/assets/backgrounds/sonoma.jpg" "$resources/sonoma.jpg"
 iconset="$staging/Uni.iconset"
 mkdir "$iconset"
