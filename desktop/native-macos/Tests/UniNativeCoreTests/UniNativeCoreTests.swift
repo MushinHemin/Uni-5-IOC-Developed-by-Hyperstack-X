@@ -173,6 +173,12 @@ struct UniNativeCoreTests {
         try await eventually("bio update") { author.user?.bio == "隔离验收简介" }
         reader.openProfile(authorID)
         try await eventually("profile read-back") { reader.loadedProfile?.bio == "隔离验收简介" }
+        await author.refreshWorkspace()
+        #expect(author.workspace?.recentPosts.contains { $0.postId == post.id } == true)
+        let preference = try #require(author.noticePreferences.first { $0.key == "forum_comment" })
+        await author.setNoticePreference(preference.key, enabled: false)
+        await author.refreshWorkspace()
+        #expect(author.noticePreferences.first { $0.key == preference.key }?.enabled == false)
         reader.search(headline)
         try await eventually("query hits existing post") {
             reader.searchResults?.results.contains { $0.targetId == post.id } == true

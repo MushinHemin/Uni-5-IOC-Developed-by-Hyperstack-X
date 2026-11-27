@@ -87,6 +87,10 @@ public struct ForumPost: Decodable, Identifiable {
     public let title: String
     public let contentText: String
     public let commentCount: Int
+    public let likeCount: Int?
+    public let favoriteCount: Int?
+    public let likedByMe: Bool?
+    public let favoritedByMe: Bool?
     public let createdAt: String
 }
 
@@ -98,6 +102,7 @@ public struct ForumComment: Decodable, Identifiable {
     public let avatar: String?
     public let content: String
     public let floorLabel: String
+    public let parentCommentId: String?
     public let createdAt: String
 }
 

@@ -30,6 +30,10 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var canLoadOlder = false
     @Published public private(set) var isLoadingOlder = false
     @Published public private(set) var latencyMilliseconds: Int?
+    @Published public private(set) var workspace: CommunityWorkspace?
+    @Published public private(set) var noticePreferences: [NoticePreference] = []
+    @Published public private(set) var workspaceNotice: String?
+    @Published public private(set) var isUpdatingPreferences = false
 
     public enum SendResult {
         case confirmed, rejected, uncertain
@@ -208,10 +212,44 @@ public final class ChatSession: ObservableObject {
         emitAuthenticated("create forum post", payload: ["title": title, "content": content])
     }
 
-    public func comment(on post: String, content: String) {
+    public func refreshWorkspace() async {
+        guard let endpoint, let token = bearerToken else { return }
+        workspaceNotice = nil
+        do {
+            async let summary: CommunityWorkspace = UniJSONAPI.load(.workspace, server: endpoint, token: token)
+            async let preferences: NoticePreferences = UniJSONAPI.load(.noticePreferences, server: endpoint, token: token)
+            let (workspace, settings) = try await (summary, preferences)
+            guard !Task.isCancelled, token == bearerToken else { return }
+            self.workspace = workspace
+            noticePreferences = settings.items
+        } catch {
+            if !Task.isCancelled && token == bearerToken { workspaceNotice = "工作台加载失败，请刷新重试。" }
+        }
+    }
+
+    public func setNoticePreference(_ key: String, enabled: Bool) async {
+        guard !isUpdatingPreferences, let endpoint, let token = bearerToken,
+              noticePreferences.contains(where: { $0.key == key && !$0.locked }) else { return }
+        isUpdatingPreferences = true
+        workspaceNotice = nil
+        defer { if token == bearerToken { isUpdatingPreferences = false } }
+        do {
+            let payload = try JSONSerialization.data(withJSONObject: ["key": key, "enabled": enabled])
+            let settings: NoticePreferences = try await UniJSONAPI.load(.noticePreferences, server: endpoint,
+                                                                        token: token, body: payload)
+            if token == bearerToken { noticePreferences = settings.items }
+        } catch {
+            if token == bearerToken { workspaceNotice = "通知偏好未获确认，刷新后可核对。" }
+        }
+    }
+
+    public func toggleFavorite(_ post: String) { emitAuthenticated("toggle post favorite", payload: post) }
+    public func toggleLike(_ post: String) { emitAuthenticated("toggle post like", payload: post) }
+
+    public func comment(on post: String, content: String, parent: String? = nil) {
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, content.utf16.count <= 1000 else { return }
         communityNotice = nil
-        emitAuthenticated("create forum comment", payload: ["postId": post, "content": content])
+        emitAuthenticated("create forum comment", payload: ["postId": post, "content": content, "parentCommentId": parent ?? ""])
     }
 
     public func openProfile(_ id: String) {
@@ -505,6 +543,7 @@ public final class ChatSession: ObservableObject {
             if name == "forum post created" {
                 requestedPost = thread.post.id
                 forumRevision += 1
+                emitAuthenticated("get forum post", payload: thread.post.id)
             }
             if thread.post.id == requestedPost { forumDetail = thread }
         case "user profile":
@@ -610,6 +649,10 @@ public final class ChatSession: ObservableObject {
         communityNotice = nil
         adminSnapshot = nil
         searchResults = nil
+        workspace = nil
+        noticePreferences = []
+        workspaceNotice = nil
+        isUpdatingPreferences = false
         requestedPost = nil
         requestedProfile = nil
         privateUnread = [:]
