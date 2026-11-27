@@ -33,4 +33,4 @@ if [[ -z "$endpoint" ]]; then
 fi
 
 cd "$project"
-UNI_TEST_ENDPOINT="$endpoint" swift test --disable-xctest --arch arm64
+UNI_TEST_ENDPOINT="$endpoint" swift test --disable-xctest --arch arm64 --scratch-path "$project/.build/verification"

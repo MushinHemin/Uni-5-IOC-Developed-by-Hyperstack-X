@@ -82,6 +82,19 @@ struct UniNativeCoreTests {
         let messageID = try #require(alpha.messages.last?.id)
         #expect(beta.messages.last?.id == messageID)
 
+        beta.react("👍", to: try #require(beta.messages.last))
+        try await eventually("two clients receive the authoritative reaction") {
+            beta.messages.last?.reactions?.first?.mine == true &&
+                alpha.messages.last?.reactions?.first?.count == 1
+        }
+        let base64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP438DwHwAGgAJ/EEwb4QAAAABJRU5ErkJggg=="
+        let photo = try #require(Data(base64Encoded: base64))
+        var imageConfirmed = false
+        beta.sendImage(photo, mime: "image/png") { if case .confirmed = $0 { imageConfirmed = true } }
+        try await eventually("native HTTP ticket and realtime image delivery") {
+            imageConfirmed && alpha.messages.last?.imageContent == "data:image/png;base64," + base64
+        }
+
         let betaUser = try #require(alpha.targets.first { $0.serverID == beta.user?.id })
         alpha.open(betaUser)
         try await eventually("opening private thread") { alpha.room?.id.hasPrefix("dm:") == true }
@@ -112,6 +125,58 @@ struct UniNativeCoreTests {
         }
         #expect(alpha.messages.filter { $0.id == messageID }.count == 1)
         #expect(!alpha.messages.contains { $0.text == dmText })
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"] != nil))
+    @MainActor
+    func testNativeRegistrationForumProfileAndNotifications() async throws {
+        let address = try #require(ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"])
+        let endpoint = try ServerAddress(address)
+        guard endpoint.url.host == "127.0.0.1", endpoint.url.scheme == "http" else {
+            Issue.record("A loopback fixture URI is required")
+            return
+        }
+        let author = ChatSession()
+        let reader = ChatSession()
+        defer { author.logOut(); reader.logOut() }
+        let account = "napa_" + String(UUID().uuidString.prefix(8)).lowercased()
+        author.register(address: address, account: account, password: "Local-Fixture-Password",
+                        nickname: "Napa 审计", remember: false)
+        reader.logIn(address: address, account: "native_beta", password: "Local-Fixture-Password", remember: false)
+        try await eventually("registration, login and latency") {
+            author.user?.name == "Napa 审计" && author.latencyMilliseconds != nil && reader.user != nil
+        }
+
+        let headline = "隔离验证 " + UUID().uuidString
+        author.publishPost(title: headline, content: "原生编辑器写入。")
+        try await eventually("confirmed publication") { author.forumDetail?.post.title == headline }
+        let post = try #require(author.forumDetail?.post)
+        reader.refreshForum()
+        try await eventually("forum list reflects published post") { reader.forumPosts.contains { $0.id == post.id } }
+        reader.openPost(post.id)
+        try await eventually("post detail") { reader.forumDetail?.post.id == post.id }
+        reader.comment(on: post.id, content: "测试实时评论")
+        try await eventually("comment reflected in post detail") {
+            reader.forumDetail?.comments.contains { $0.content == "测试实时评论" } == true
+        }
+        author.refreshNotifications()
+        try await eventually("author receives real comment notification") {
+            author.notices.contains { $0.targetId == post.id && !$0.read }
+        }
+        let notice = try #require(author.notices.first { $0.targetId == post.id && !$0.read })
+        author.markNotificationRead(notice.id)
+        try await eventually("server confirms read flag") {
+            author.notices.first { $0.id == notice.id }?.read == true
+        }
+        let authorID = try #require(author.user?.id)
+        author.saveBio("隔离验收简介")
+        try await eventually("bio update") { author.user?.bio == "隔离验收简介" }
+        reader.openProfile(authorID)
+        try await eventually("profile read-back") { reader.loadedProfile?.bio == "隔离验收简介" }
+        reader.search(headline)
+        try await eventually("query hits existing post") {
+            reader.searchResults?.results.contains { $0.targetId == post.id } == true
+        }
     }
 
     @MainActor

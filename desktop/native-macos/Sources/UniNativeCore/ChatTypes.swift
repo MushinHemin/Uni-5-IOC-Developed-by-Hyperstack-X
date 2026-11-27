@@ -4,14 +4,21 @@ public struct UniUser: Decodable, Identifiable, Equatable {
     public let id: String
     public let username: String
     public let displayName: String?
+    public let avatar: String?
+    public let bio: String?
+    public let starCount: Int?
+    public let isAdmin: Bool?
     public var name: String { displayName ?? username }
 }
 
 public struct UniRoom: Decodable, Identifiable {
     public let id: String
     public let name: String
-    let type: String
-    let targetUserId: String?
+    public let type: String
+    public let joinedCount: Int?
+    public let onlineCount: Int?
+    public let unreadCount: Int?
+    public let targetUserId: String?
 }
 
 public struct UniMessage: Decodable, Identifiable {
@@ -21,9 +28,15 @@ public struct UniMessage: Decodable, Identifiable {
     public let username: String
     public let displayName: String?
     public let timestamp: String
+    public let avatar: String?
     let type: String
     let content: String?
-    let recalled: Bool?
+    public let recalled: Bool?
+    public var reactions: [UniReaction]?
+
+    public var imageContent: String? {
+        type == "image" && recalled != true ? content : nil
+    }
 
     public var text: String {
         if recalled == true || type == "recalled" { return "消息已撤回" }
@@ -38,12 +51,21 @@ public struct UniMessage: Decodable, Identifiable {
     }
 }
 
+public struct UniReaction: Decodable, Identifiable {
+    public var id: String { reaction }
+    public let reaction: String
+    public let count: Int
+    public let mine: Bool
+}
+
 public struct ChatTarget: Identifiable, Equatable {
     public enum Kind: String { case group, person }
     public let kind: Kind
     public let serverID: String
     public let title: String
     public let detail: String?
+    public let unread: Int
+    public let avatar: String?
     public var id: String { kind.rawValue + ":" + serverID }
 
     var openEvent: String { kind == .group ? "join room" : "open private chat" }
@@ -54,4 +76,102 @@ public struct ChatTarget: Identifiable, Equatable {
         case .person: room.type == "private" && room.targetUserId == serverID
         }
     }
+}
+
+public struct ForumPost: Decodable, Identifiable {
+    public let postId: String
+    public var id: String { postId }
+    public let userId: String
+    public let username: String
+    public let avatar: String?
+    public let title: String
+    public let contentText: String
+    public let commentCount: Int
+    public let createdAt: String
+}
+
+public struct ForumComment: Decodable, Identifiable {
+    public let commentId: String
+    public var id: String { commentId }
+    public let userId: String
+    public let username: String
+    public let avatar: String?
+    public let content: String
+    public let floorLabel: String
+    public let createdAt: String
+}
+
+public struct ForumThread: Decodable {
+    public let post: ForumPost
+    public let comments: [ForumComment]
+}
+
+public struct UniProfile: Decodable, Identifiable {
+    public let id: String
+    public let username: String
+    public let displayName: String?
+    public var name: String { displayName ?? username }
+    public let avatar: String?
+    public let bio: String
+    public let profileBanner: String?
+    public let isSelf: Bool
+    public let starredToday: Bool
+    public let starCount: Int
+}
+
+public struct UniNotice: Decodable, Identifiable {
+    public let id: String
+    public let type: String
+    public let title: String
+    public let body: String
+    public let createdAt: String
+    public let read: Bool
+    public let targetType: String?
+    public let targetId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, type, title, body, createdAt, targetType, targetId
+        case read = "isRead"
+    }
+}
+
+public struct UniBulletin: Decodable, Identifiable {
+    public let id: String
+    public let title: String
+    public let content: String
+    public let read: Bool
+    public let createdAt: String
+}
+
+public struct AdminSnapshot: Decodable {
+    public struct Account: Decodable, Identifiable {
+        public let id: String
+        public let username: String
+        public let displayName: String?
+        public let online: Bool
+        public let isBanned: Bool
+    }
+    public let users: [Account]
+    public let rooms: [UniRoom]
+    public let messageCount: Int
+    public let onlineCount: Int
+}
+
+public struct SearchResults: Decodable {
+    public struct Item: Decodable, Identifiable {
+        public var id: String { type + ":" + sourceID }
+        public let sourceID: String
+        public let type: String
+        public let title: String
+        public let summary: String
+        public let targetType: String
+        public let targetId: String
+
+        enum CodingKeys: String, CodingKey {
+            case sourceID = "id"
+            case type, title, summary, targetType, targetId
+        }
+    }
+    public let query: String
+    public let results: [Item]
 }

@@ -71,7 +71,7 @@ enum SocketWire {
     }
 }
 
-private final class DirectConnectionDelegate: NSObject, URLSessionTaskDelegate {
+final class DirectConnectionDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         // The address entered by the user is the credential boundary.

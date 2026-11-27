@@ -15,6 +15,22 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var chatNotice: String?
     @Published public private(set) var endpoint: ServerAddress?
 
+    @Published public private(set) var people: [UniUser] = []
+    @Published public private(set) var notices: [UniNotice] = []
+    @Published public private(set) var unreadNotices = 0
+    @Published public private(set) var bulletins: [UniBulletin] = []
+    @Published public private(set) var forumPosts: [ForumPost] = []
+    @Published public private(set) var forumDetail: ForumThread?
+    @Published public private(set) var loadedProfile: UniProfile?
+    @Published public private(set) var communityNotice: String?
+    @Published public private(set) var forumRevision = 0
+    @Published public private(set) var adminSnapshot: AdminSnapshot?
+    @Published public private(set) var searchResults: SearchResults?
+    @Published public private(set) var roomActivity: String?
+    @Published public private(set) var canLoadOlder = false
+    @Published public private(set) var isLoadingOlder = false
+    @Published public private(set) var latencyMilliseconds: Int?
+
     public enum SendResult {
         case confirmed, rejected, uncertain
     }
@@ -23,6 +39,7 @@ public final class ChatSession: ObservableObject {
         let account: String
         let password: String
         let remember: Bool
+        let nickname: String?
     }
 
     private struct Lobby: Decodable {
@@ -44,6 +61,9 @@ public final class ChatSession: ObservableObject {
 
     private var transport: UniSocket?
     private var deadline: Task<Void, Never>?
+    private var bearerToken: String?
+    private var uploadTask: Task<Void, Never>?
+    private var latencyLoop: Task<Void, Never>?
     private var signIn: SignIn?
     private var completion: ((SendResult) -> Void)?
     private var acknowledgement = 0
@@ -51,6 +71,12 @@ public final class ChatSession: ObservableObject {
     private var knownNames: [String: String] = [:]
     private var onlineIDs: Set<String> = []
     private var recentIDs: Set<String> = []
+    private var privateUnread: [String: Int] = [:]
+    private var creatingRoom = false
+    private var seenMessageID: String?
+    private var requestedPost: String?
+    private var requestedProfile: String?
+    private var knownAvatars: [String: String] = [:]
     private let decoder = JSONDecoder()
 
     public init() {}
@@ -70,6 +96,19 @@ public final class ChatSession: ObservableObject {
     }
 
     public func logIn(address: String, account: String, password: String, remember: Bool) {
+        authenticate(address: address, account: account, password: password, remember: remember, nickname: nil)
+    }
+
+    public func register(address: String, account: String, password: String, nickname: String, remember: Bool) {
+        let name = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name.utf16.count <= 20 else {
+            signInNotice = "昵称最长 20 位。"
+            return
+        }
+        authenticate(address: address, account: account, password: password, remember: remember, nickname: name)
+    }
+
+    private func authenticate(address: String, account: String, password: String, remember: Bool, nickname: String?) {
         guard user == nil, !isSigningIn else { return }
         do {
             let server = try ServerAddress(address)
@@ -79,7 +118,7 @@ public final class ChatSession: ObservableObject {
                 return
             }
             endpoint = server
-            signIn = SignIn(account: normalized, password: password, remember: remember)
+            signIn = SignIn(account: normalized, password: password, remember: remember, nickname: nickname)
             signInNotice = nil
             isSigningIn = true
             let socket = UniSocket(address: server)
@@ -97,9 +136,134 @@ public final class ChatSession: ObservableObject {
         disconnect(notice: nil)
     }
 
+    public func createGroup(name: String, code: String) {
+        guard user != nil, !isOpening, !isSending else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.utf16.count <= 28 else {
+            chatNotice = "请输入不超过 28 位的聊天组名称。"
+            return
+        }
+        chatNotice = nil
+        selection = nil
+        isOpening = true
+        creatingRoom = true
+        setDeadline(seconds: 15) { $0.disconnect(notice: "服务端未确认创建结果，重新登录后可刷新列表。") }
+        emitAuthenticated("create room", payload: ["name": name, "code": code])
+    }
+
+    public func markRead(through message: UniMessage) {
+        guard message.roomId == room?.id, seenMessageID != message.id else { return }
+        seenMessageID = message.id
+        emitAuthenticated("mark room read", payload: ["roomId": message.roomId,
+                                                      "cursor": ["id": message.id, "timestamp": message.timestamp]])
+    }
+
+    public func loadOlder() {
+        guard !isLoadingOlder, canLoadOlder, let first = messages.first, first.roomId == room?.id else { return }
+        isLoadingOlder = true
+        emitAuthenticated("get room history", payload: ["roomId": first.roomId, "limit": 60,
+                                                         "before": ["id": first.id, "timestamp": first.timestamp]])
+    }
+
+    public func recall(_ message: UniMessage) {
+        guard let user, user.id == message.userId, message.roomId == room?.id else { return }
+        emitAuthenticated("recall message", payload: message.id)
+    }
+
+    public func refreshLobby() { emitAuthenticated("get lobby") }
+
+    public func leave() {
+        guard !isOpening, !isSending, room != nil else { return }
+        selection = nil
+        room = nil
+        messages = []
+        chatNotice = nil
+        roomActivity = nil
+        canLoadOlder = false
+        isLoadingOlder = false
+        seenMessageID = nil
+        emitAuthenticated("leave room")
+    }
+
+    public func refreshForum(sort: String = "latest", filter: String = "all") {
+        communityNotice = nil
+        emitAuthenticated("get forum posts", payload: ["sort": sort, "filter": filter])
+    }
+
+    public func openPost(_ id: String) {
+        communityNotice = nil
+        requestedPost = id
+        forumDetail = nil
+        emitAuthenticated("get forum post", payload: id)
+    }
+
+    public func publishPost(title: String, content: String) {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              title.utf16.count <= 80, content.utf16.count <= 3000 else {
+            communityNotice = "请输入标题和正文。标题最多 80 位，正文最多 3000 位。"
+            return
+        }
+        communityNotice = nil
+        emitAuthenticated("create forum post", payload: ["title": title, "content": content])
+    }
+
+    public func comment(on post: String, content: String) {
+        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, content.utf16.count <= 1000 else { return }
+        communityNotice = nil
+        emitAuthenticated("create forum comment", payload: ["postId": post, "content": content])
+    }
+
+    public func openProfile(_ id: String) {
+        communityNotice = nil
+        requestedProfile = id
+        loadedProfile = nil
+        emitAuthenticated("get user profile", payload: id)
+    }
+
+    public func privateTarget(for profile: UniProfile) -> ChatTarget? {
+        guard let user, profile.id != user.id else { return nil }
+        knownNames[profile.id] = profile.name
+        knownAvatars[profile.id] = profile.avatar
+        recentIDs.insert(profile.id)
+        rebuildTargets(ownID: user.id)
+        return targets.first { $0.kind == .person && $0.serverID == profile.id }
+    }
+
+    public func saveBio(_ text: String) {
+        guard text.utf16.count <= 200 else { communityNotice = "个人简介最多 200 位。"; return }
+        communityNotice = nil
+        emitAuthenticated("update profile details", payload: ["bio": text])
+    }
+
+    public func star(_ id: String) { emitAuthenticated("star user", payload: id) }
+    public func refreshNotifications() { emitAuthenticated("get notifications", payload: ["limit": 80]) }
+    public func markNotificationRead(_ id: String) { emitAuthenticated("mark notification read", payload: id) }
+    public func markAllNotificationsRead() { emitAuthenticated("mark all notifications read") }
+    public func refreshBulletins() { emitAuthenticated("get bulletins") }
+    public func readBulletin(_ id: String) { emitAuthenticated("mark bulletin read", payload: id) }
+    public func refreshAdmin() {
+        guard user?.isAdmin == true else { return }
+        emitAuthenticated("admin get dashboard")
+    }
+
+    public func search(_ query: String) {
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty, keyword.utf16.count <= 120 else { searchResults = nil; return }
+        emitAuthenticated("search", payload: ["q": keyword, "scope": "all", "limit": 20])
+    }
+
+    private func emitAuthenticated(_ event: String, payload: Any? = nil) {
+        if user != nil { transport?.send(event, payload: payload) }
+    }
+
     public func open(_ target: ChatTarget) {
         guard user != nil, !isOpening, !isSending, targets.contains(where: { $0.id == target.id }) else { return }
         selection = target
+        roomActivity = nil
+        canLoadOlder = false
+        isLoadingOlder = false
+        seenMessageID = nil
         room = nil
         messages = []
         chatNotice = nil
@@ -119,24 +283,68 @@ public final class ChatSession: ObservableObject {
             completion(.rejected)
             return
         }
-        acknowledgement += 1
+        startSend(completion)
+        sendForConfirmation("chat message", payload: ["content": content])
+    }
+
+    public static let maximumImageBytes = MediaUpload.maximumImageBytes
+
+    public func sendImage(_ data: Data, mime: String, completion: @escaping (SendResult) -> Void) {
+        guard user != nil, let room, let endpoint, !isOpening, !isSending else { return }
+        guard let token = bearerToken else {
+            chatNotice = "服务端未提供上传凭据，请重新登录后再发送图片。"
+            completion(.rejected)
+            return
+        }
+        guard !data.isEmpty, data.count <= Self.maximumImageBytes, MediaUpload.imageTypes.contains(mime) else {
+            chatNotice = "可发送不超过 5 MB 的 JPG、PNG、GIF 或 WebP 图片。"
+            completion(.rejected)
+            return
+        }
+        startSend(completion)
+        uploadTask = Task { [weak self] in
+            do {
+                let ticket = try await MediaUpload.imageTicket(for: data, mime: mime, endpoint: endpoint, token: token)
+                guard let self, !Task.isCancelled, bearerToken == token, self.room?.id == room.id else { return }
+                sendForConfirmation("chat image", payload: ["base64": ticket])
+            } catch {
+                guard let self, !Task.isCancelled, bearerToken == token else { return }
+                let notice = (error as? MediaUpload.Failure)?.message ?? "图片上传失败，请检查网络后重试。"
+                finishSend(.rejected, notice: notice)
+            }
+        }
+    }
+
+    public static let reactions = ["👍", "❤️", "😂", "😭", "⭐", "🎉"]
+
+    public func react(_ reaction: String, to message: UniMessage) {
+        guard Self.reactions.contains(reaction), room?.id == message.roomId, message.recalled != true else { return }
+        emitAuthenticated("message reaction", payload: ["messageId": message.id, "reaction": reaction])
+    }
+
+    private func startSend(_ completion: @escaping (SendResult) -> Void) {
         isSending = true
         chatNotice = nil
         self.completion = completion
+    }
+
+    private func sendForConfirmation(_ event: String, payload: [String: String]) {
+        acknowledgement += 1
+        var payload = payload
+        payload["clientMessageId"] = UUID().uuidString
         setDeadline(seconds: 12) {
             $0.finishSend(.uncertain, notice: "未收到发送确认。请先在会话历史中核对，再决定是否重发。")
         }
-        transport?.send("chat message", payload: [
-            "content": content,
-            "clientMessageId": UUID().uuidString
-        ], ack: acknowledgement)
+        transport?.send(event, payload: payload, ack: acknowledgement)
     }
 
     private func receive(_ packet: SocketPacket) {
         switch packet {
         case .connected:
             if let signIn {
-                transport?.send("login", payload: ["account": signIn.account, "password": signIn.password])
+                var payload = ["account": signIn.account, "password": signIn.password]
+                if let nickname = signIn.nickname { payload["username"] = nickname }
+                transport?.send(signIn.nickname == nil ? "login" : "register", payload: payload)
             }
         case .event(let name, let arguments):
             receiveEvent(name, payload: arguments.first)
@@ -165,7 +373,16 @@ public final class ChatSession: ObservableObject {
             self.signIn = nil
             deadline?.cancel()
             isSigningIn = false
+            bearerToken = data["apiToken"] as? String
             user = identity
+            measureLatency()
+            latencyLoop = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(10)) }
+                    catch { return }
+                    self?.measureLatency()
+                }
+            }
             if signIn.remember {
                 do { try KeychainPasswords.save(signIn.password, server: endpoint, account: signIn.account) }
                 catch { chatNotice = "已登录，Mac 钥匙串未能保存密码。" }
@@ -186,6 +403,7 @@ public final class ChatSession: ObservableObject {
         case "lobby":
             guard let lobby: Lobby = decode(payload) else { return }
             groupRooms = lobby.rooms
+            privateUnread = lobby.privateUnread
             recentIDs.formUnion(lobby.privateUnread.keys)
             updatePresence(lobby.users, ownID: currentUser.id)
         case "onlineUsers":
@@ -197,14 +415,16 @@ public final class ChatSession: ObservableObject {
             let data = payload as? [String: Any]
             guard let sender: UniUser = decode(data?["from"]) else { return }
             knownNames[sender.id] = sender.name
+            knownAvatars[sender.id] = sender.avatar
             recentIDs.insert(sender.id)
             rebuildTargets(ownID: currentUser.id)
         case "profile updated":
             let data = payload as? [String: Any]
             if let updated: UniUser = decode(data?["user"]), updated.id == currentUser.id { user = updated }
         case "room joined":
-            guard isOpening, let selection else { return }
-            guard let joined: RoomJoined = decode(payload), selection.matches(joined.room),
+            guard isOpening else { return }
+            guard let joined: RoomJoined = decode(payload),
+                  creatingRoom ? joined.room.type == "group" : selection?.matches(joined.room) == true,
                   joined.messages.allSatisfy({ $0.roomId == joined.room.id }) else {
                 disconnect(notice: "服务端返回的会话与当前选择不一致，请重新登录。")
                 return
@@ -212,14 +432,30 @@ public final class ChatSession: ObservableObject {
             deadline?.cancel()
             room = joined.room
             messages = joined.messages
+            canLoadOlder = joined.messages.count >= 300
             isOpening = false
-            if selection.kind == .person {
+            creatingRoom = false
+            if let selection, selection.kind == .person {
                 recentIDs.insert(selection.serverID)
                 rebuildTargets(ownID: currentUser.id)
             }
         case "history":
             if let room, let history: [UniMessage] = decode(payload),
                history.allSatisfy({ $0.roomId == room.id }) { messages = history }
+        case "room history":
+            guard isLoadingOlder, let room, dataValue("roomId", in: payload) as? String == room.id else { return }
+            isLoadingOlder = false
+            canLoadOlder = dataValue("hasMore", in: payload) as? Bool ?? false
+            if let page: [UniMessage] = decode(dataValue("messages", in: payload)) {
+                let current = Set(messages.map(\.id))
+                messages = page.filter { $0.roomId == room.id && !current.contains($0.id) } + messages
+            }
+        case "system":
+            guard let room, dataValue("roomId", in: payload) as? String == room.id,
+                  let name = dataValue("username", in: payload) as? String,
+                  let type = dataValue("type", in: payload) as? String else { return }
+            if type == "join" { roomActivity = "\(name) 加入了 \(room.name)" }
+            if type == "leave" { roomActivity = "\(name) 离开了 \(room.name)" }
         case "chat message", "message recalled":
             guard let message: UniMessage = decode(payload), message.roomId == room?.id else { return }
             if let index = messages.firstIndex(where: { $0.id == message.id }) {
@@ -227,6 +463,11 @@ public final class ChatSession: ObservableObject {
             } else if name == "chat message" {
                 messages.append(message)
             }
+        case "reaction:update":
+            guard let id = dataValue("messageId", in: payload) as? String,
+                  let index = messages.firstIndex(where: { $0.id == id }),
+                  let reactions: [UniReaction] = decode(dataValue("reactions", in: payload)) else { return }
+            messages[index].reactions = reactions
         case "room deleted":
             let data = payload as? [String: Any]
             if let room, data?["roomId"] as? String == room.id {
@@ -237,32 +478,91 @@ public final class ChatSession: ObservableObject {
                 chatNotice = "此会话已被移除。"
             }
         case "messageError":
+            isLoadingOlder = false
             if isOpening {
                 deadline?.cancel()
                 isOpening = false
+                creatingRoom = false
                 selection = nil
             }
             chatNotice = payload as? String ?? "服务器未能完成操作。"
+        default: receiveSupplement(name, payload)
+        }
+    }
+
+    private func receiveSupplement(_ name: String, _ payload: Any?) {
+        let data = payload as? [String: Any]
+        switch name {
+        case "latency:pong":
+            if let sent = payload as? Double {
+                let elapsed = ProcessInfo.processInfo.systemUptime - sent
+                if (0...60).contains(elapsed) { latencyMilliseconds = Int((elapsed * 1000).rounded()) }
+            }
+        case "forum posts":
+            if let posts: [ForumPost] = decode(data?["posts"]) { forumPosts = posts }
+        case "forum post detail", "forum post updated", "forum post created":
+            guard let thread: ForumThread = decode(payload) else { return }
+            if name == "forum post created" {
+                requestedPost = thread.post.id
+                forumRevision += 1
+            }
+            if thread.post.id == requestedPost { forumDetail = thread }
+        case "user profile":
+            if let profile: UniProfile = decode(data?["profile"]), profile.id == requestedProfile {
+                loadedProfile = profile
+            }
+        case "notifications":
+            if let items: [UniNotice] = decode(data?["items"]) { notices = items }
+            if let count = data?["unreadCount"] as? Int { unreadNotices = count }
+        case "notification:new", "notification:read":
+            if let item: UniNotice = decode(payload) {
+                notices.removeAll { $0.id == item.id }
+                notices.insert(item, at: 0)
+            }
+        case "unread:update":
+            if let count = data?["notificationUnread"] as? Int { unreadNotices = count }
+        case "bulletins":
+            if let items: [UniBulletin] = decode(data?["items"] ?? data?["announcements"]) { bulletins = items }
+        case "bulletins updated":
+            refreshBulletins()
+        case "search results":
+            searchResults = decode(payload)
+        case "admin dashboard":
+            if user?.isAdmin == true { adminSnapshot = decode(payload) }
+        case "forum error", "profileError", "profileNotice", "admin error":
+            communityNotice = payload as? String
         default: break
         }
     }
 
     private func updatePresence(_ people: [UniUser], ownID: String) {
         onlineIDs = Set(people.map(\.id))
-        for person in people { knownNames[person.id] = person.name }
+        self.people = people
+        for person in people {
+            knownNames[person.id] = person.name
+            knownAvatars[person.id] = person.avatar
+        }
         rebuildTargets(ownID: ownID)
     }
 
     private func rebuildTargets(ownID: String) {
-        let groups = groupRooms.map { ChatTarget(kind: .group, serverID: $0.id, title: $0.name, detail: nil) }
+        let groups = groupRooms.map { room in
+            ChatTarget(kind: .group, serverID: room.id, title: room.name,
+                       detail: "加入 \(room.joinedCount ?? 0) 人 · 在线 \(room.onlineCount ?? 0) 人",
+                       unread: room.unreadCount ?? 0, avatar: nil)
+        }
         let people = onlineIDs.union(recentIDs).subtracting([ownID]).map { id in
             ChatTarget(kind: .person, serverID: id, title: knownNames[id] ?? "私聊 · " + String(id.prefix(8)),
-                       detail: onlineIDs.contains(id) ? "在线" : "离线")
+                       detail: onlineIDs.contains(id) ? "在线" : "离线", unread: privateUnread[id] ?? 0, avatar: knownAvatars[id])
         }.sorted {
             let order = $0.title.localizedStandardCompare($1.title)
             return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
         }
         targets = groups + people
+    }
+
+    private func measureLatency() {
+        emitAuthenticated("latency:ping", payload: ProcessInfo.processInfo.systemUptime)
     }
 
     private func setDeadline(seconds: Int, action: @escaping (ChatSession) -> Void) {
@@ -276,6 +576,8 @@ public final class ChatSession: ObservableObject {
 
     private func finishSend(_ result: SendResult, notice: String? = nil) {
         deadline?.cancel()
+        uploadTask?.cancel()
+        uploadTask = nil
         isSending = false
         if let notice { chatNotice = notice }
         let callback = completion
@@ -287,6 +589,10 @@ public final class ChatSession: ObservableObject {
         transport?.stop()
         transport = nil
         deadline?.cancel()
+        latencyLoop?.cancel()
+        latencyLoop = nil
+        latencyMilliseconds = nil
+        bearerToken = nil
         let outgoing = isSending
         if outgoing { finishSend(.uncertain) }
         signIn = nil
@@ -294,6 +600,25 @@ public final class ChatSession: ObservableObject {
         isOpening = false
         user = nil
         groupRooms = []
+        people = []
+        notices = []
+        unreadNotices = 0
+        bulletins = []
+        forumPosts = []
+        forumDetail = nil
+        loadedProfile = nil
+        communityNotice = nil
+        adminSnapshot = nil
+        searchResults = nil
+        requestedPost = nil
+        requestedProfile = nil
+        privateUnread = [:]
+        creatingRoom = false
+        roomActivity = nil
+        canLoadOlder = false
+        isLoadingOlder = false
+        seenMessageID = nil
+        knownAvatars = [:]
         knownNames = [:]
         onlineIDs = []
         recentIDs = []
@@ -308,6 +633,10 @@ public final class ChatSession: ObservableObject {
         } else {
             signInNotice = notice
         }
+    }
+
+    private func dataValue(_ key: String, in payload: Any?) -> Any? {
+        (payload as? [String: Any])?[key]
     }
 
     private func decode<T: Decodable>(_ value: Any?) -> T? {
