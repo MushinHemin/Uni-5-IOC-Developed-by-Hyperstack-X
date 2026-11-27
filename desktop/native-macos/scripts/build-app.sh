@@ -21,7 +21,7 @@ bundle="$staging/Uni Native.app"
 
 resources="$bundle/Contents/Resources"
 mkdir -p "$bundle/Contents/MacOS" "$resources"
-cp "$project"/Assets/*.png "$resources/"
+cp "$project"/Assets/*.png "$project"/Assets/NapaCrystal.metal "$resources/"
 install -m 644 "$project/../../public/assets/backgrounds/sonoma.jpg" "$resources/sonoma.jpg"
 iconset="$staging/Uni.iconset"
 mkdir "$iconset"

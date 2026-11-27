@@ -1,0 +1,582 @@
+import AppKit
+import SwiftUI
+import UniNativeCore
+import UniformTypeIdentifiers
+
+struct NapaChat: View {
+    @Environment(\.napa) private var style
+    @Environment(\.scenePhase) private var phase
+    @ObservedObject var session: ChatSession
+    let actions: NapaActions
+    let size: CGSize
+    let leave: (NapaPage) -> Void
+    @NapaState private var draft = ""
+    @NapaState private var lastVisible: String?
+    @NapaState private var threadHeight: CGFloat = 0
+    @NapaState private var pendingNew = false
+    @NapaState private var sortByStars = false
+    @NapaState private var anchorBeforeLoading: String?
+    @NapaState private var quoted: UniMessage?
+    @NapaState private var attachment: NapaAttachment?
+    @NapaState private var selectingFile = false
+    @NapaState private var attachmentNotice: String?
+
+    var body: some View {
+        let radius = min(48, max(36, size.width * 0.0367))
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                sidebar.frame(width: size.width >= 900 ? max(300, min(420, size.width * 0.2667)) : 230)
+                Rectangle().fill(style.line).frame(width: 1)
+                VStack(spacing: 0) {
+                    header
+                    NapaRule()
+                    thread
+                    if let notice = attachmentNotice ?? session.chatNotice {
+                        Text(notice).font(.system(size: 13)).foregroundStyle(style.danger)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
+                    }
+                    composer.padding([.horizontal, .bottom], 14)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .frame(height: max(0, size.height - 42))
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+            .napaGlass(.structure, radius: radius)
+            NapaFooter(inside: false).padding(.top, 3)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .onChange(of: session.room?.id) { _, _ in
+            draft = ""
+            pendingNew = false
+            quoted = nil
+            attachment = nil
+            attachmentNotice = nil
+        }
+        .onChange(of: phase) { _, _ in markVisibleRead() }
+        .fileImporter(isPresented: $selectingFile, allowedContentTypes: [.image]) { selection in
+            switch selection {
+            case .success(let url): stageAttachment(url)
+            case .failure(let error): attachmentNotice = error.localizedDescription
+            }
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Text("U").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                    .frame(width: 42, height: 42).background(style.blue, in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Uni 5 Sonoma").font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("\(session.user?.name ?? "") 已加入").font(.system(size: 13)).foregroundStyle(style.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(22)
+            NapaRule()
+            Button { actions.show(.settings) } label: {
+                HStack(spacing: 10) {
+                    NapaAvatar(value: session.user?.avatar, name: session.user?.name ?? "")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(session.user?.name ?? "").font(.system(size: 12, weight: .bold))
+                        Text("账户与设置").font(.system(size: 12)).foregroundStyle(style.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 12).frame(height: 53)
+                .napaGlass(.compact, radius: 24)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14).padding(.top, 4)
+            HStack(spacing: 10) {
+                metric("在线人数", value: session.people.count)
+                metric("历史消息", value: session.messages.count)
+            }
+            .padding(.horizontal, 22).padding(.top, 29)
+            HStack(spacing: 6) {
+                sort("名称", stars: false)
+                sort("Stars", stars: true)
+            }
+            .padding(4).napaGlass(.compact, radius: 22)
+            .padding(.horizontal, 14).padding(.top, 20)
+            ScrollView {
+                LazyVStack(spacing: 11) {
+                    ForEach(orderedUsers) { user in
+                        Button { actions.profile(user.id) } label: {
+                            HStack(spacing: 9) {
+                                NapaAvatar(value: user.avatar, name: user.name)
+                                Text(user.name + (user.id == session.user?.id ? "（我）" : ""))
+                                    .font(.system(size: 16)).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text("★ \(user.starCount ?? 0)").font(.system(size: 12, weight: .heavy))
+                                    .foregroundStyle(Color(hex: 0x9a6d13)).padding(.horizontal, 7)
+                                    .background(Color(hex: 0xffd05a).opacity(0.30), in: Capsule())
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("查看用户主页") { actions.profile(user.id) }
+                            if let target = session.targets.first(where: { $0.kind == .person && $0.serverID == user.id }) {
+                                Button("私聊") { actions.openChat(target) }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 22).padding(.vertical, 14)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(style.tint.opacity(0.045))
+    }
+
+    private var orderedUsers: [UniUser] {
+        session.people.sorted {
+            if sortByStars && $0.starCount != $1.starCount { return ($0.starCount ?? 0) > ($1.starCount ?? 0) }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
+    private func metric(_ title: String, value: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 13)).foregroundStyle(style.secondary)
+            Text(String(value)).font(.system(size: 25, weight: .heavy)).foregroundStyle(style.blue)
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 69, alignment: .leading)
+        .background(style.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.white.opacity(0.26), lineWidth: 1))
+    }
+
+    private func sort(_ title: String, stars: Bool) -> some View {
+        Button { sortByStars = stars } label: {
+            Text(title).font(.system(size: 13, weight: .heavy))
+                .foregroundStyle(style.secondary).frame(maxWidth: .infinity, minHeight: 33)
+                .background(sortByStars == stars ? style.tint.opacity(0.63) : .clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(session.room?.name ?? "选择聊天").font(.system(size: 18, weight: .bold))
+                    .lineLimit(2)
+                Text(session.room?.type == "private" ? "私聊已就绪" : "聊天组已就绪")
+                    .foregroundStyle(style.secondary).font(.system(size: 13))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if session.room?.type == "private" && size.width > 970 {
+                unavailable("phone", "Uni Call")
+            }
+            NapaToolSet(session: session, actions: actions, labels: size.width > 950, appearance: false)
+            NapaIconButton(icon: "back", title: "返回", showTitle: size.width > 900) { leave(.home) }.disabled(session.isSending)
+            Button("会话") { leave(.lobby) }.buttonStyle(NapaButtonStyle()).disabled(session.isSending)
+            if size.width >= 940 {
+                HStack(spacing: 7) {
+                    Circle().fill(Color(hex: 0x00a46f)).frame(width: 8, height: 8)
+                    Text("已连接")
+                }
+                .font(.system(size: 13)).foregroundStyle(style.secondary)
+                .padding(.horizontal, 10).frame(height: 35).napaGlass(.compact, radius: 16)
+            }
+        }
+        .padding(.horizontal, 22)
+        .frame(height: session.room?.type == "private" ? 103 : 79)
+    }
+
+    private var thread: some View {
+        ScrollViewReader { proxy in
+            ZStack(alignment: .bottomTrailing) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        if session.canLoadOlder {
+                            Button("加载更早消息") {
+                                anchorBeforeLoading = session.messages.first?.id
+                                session.loadOlder()
+                            }
+                            .buttonStyle(NapaButtonStyle(height: 30))
+                            .disabled(session.isLoadingOlder)
+                            .frame(maxWidth: .infinity)
+                        }
+                        if session.messages.isEmpty {
+                            Text("还没有消息。\n发第一句吧。")
+                                .multilineTextAlignment(.center).foregroundStyle(style.secondary)
+                                .padding(.top, 34).frame(maxWidth: .infinity)
+                        }
+                        ForEach(session.messages) { message in
+                            messageRow(message)
+                                .id(message.id)
+                        }
+                        if let activity = session.roomActivity {
+                            Text(activity).font(.system(size: 13)).foregroundStyle(style.secondary)
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(style.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                                .frame(maxWidth: .infinity)
+                        }
+                        Color.clear.frame(height: 1).id("thread-end")
+                            .background {
+                                GeometryReader { marker in
+                                    Color.clear.preference(key: NapaThreadBottom.self, value: marker.frame(in: .named("NapaThread")).maxY)
+                                }
+                            }
+                    }
+                    .padding(.horizontal, 22).padding(.vertical, 17)
+                }
+                .coordinateSpace(name: "NapaThread")
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { threadHeight = $0 }
+                .onPreferenceChange(NapaThreadBottom.self) { bottom in
+                    let visible = bottom.map { (0...threadHeight + 8).contains($0) } ?? false
+                    lastVisible = visible ? session.messages.last?.id : nil
+                    if visible {
+                        pendingNew = false
+                        markVisibleRead()
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .defaultScrollAnchorCompatibility(session.messages.count > 3 ? .bottom : .top)
+                if pendingNew {
+                    Button("新消息") {
+                        proxy.scrollTo("thread-end", anchor: .bottom)
+                        pendingNew = false
+                    }
+                    .buttonStyle(NapaButtonStyle(fill: .selected)).padding(17)
+                }
+            }
+            .task(id: session.room?.id) {
+                if session.messages.count > 3 {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    proxy.scrollTo("thread-end", anchor: .bottom)
+                }
+            }
+            .onChange(of: session.messages.first?.id) { _, _ in
+                if let anchorBeforeLoading, !session.isLoadingOlder {
+                    proxy.scrollTo(anchorBeforeLoading, anchor: .top)
+                    self.anchorBeforeLoading = nil
+                }
+            }
+            .onChange(of: session.messages.last?.id) { old, next in
+                guard next != nil else { return }
+                if lastVisible == old || old == nil || session.messages.last?.userId == session.user?.id {
+                    proxy.scrollTo("thread-end", anchor: .bottom)
+                } else {
+                    pendingNew = true
+                }
+            }
+        }
+    }
+
+    private func markVisibleRead() {
+        guard phase == .active, NSApp.isActive, let last = session.messages.last, lastVisible == last.id else { return }
+        session.markRead(through: last)
+    }
+
+    private func messageRow(_ message: UniMessage) -> some View {
+        let mine = message.userId == session.user?.id
+        return HStack(alignment: .bottom, spacing: 8) {
+            if mine { Spacer(minLength: 32) } else { avatar(message) }
+            bubble(message, mine: mine)
+            if mine { avatar(message) } else { Spacer(minLength: 32) }
+        }
+    }
+
+    private func avatar(_ message: UniMessage) -> some View {
+        Button { actions.profile(message.userId) } label: {
+            NapaAvatar(value: message.avatar, name: message.displayName ?? message.username, size: 38)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("查看 \(message.displayName ?? message.username) 的主页")
+    }
+
+    private func bubble(_ message: UniMessage, mine: Bool) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: mine ? 24 : 10,
+                                           bottomTrailingRadius: mine ? 10 : 24, topTrailingRadius: 24)
+        return VStack(alignment: .leading, spacing: 7) {
+            Text("\(message.displayName ?? message.username) · \(NapaDate.time(message.timestamp))")
+                .font(.system(size: 12)).foregroundStyle(style.secondary)
+            if let content = quotedParts(message.text) {
+                Text("引用 " + content.quote)
+                    .font(.system(size: 12)).foregroundStyle(style.secondary).lineLimit(2)
+                    .padding(7)
+                    .background(style.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let content = message.imageContent, let image = NapaImagePreview.thumbnail(id: (session.endpoint?.origin ?? "") + ":" + message.id, content: content) {
+                Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 330, maxHeight: 250)
+                    .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityLabel("图片消息")
+            } else {
+                Text(quotedParts(message.text)?.body ?? message.text)
+                    .font(.system(size: 16)).lineSpacing(4).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if message.recalled != true {
+                NapaReactions(message: message, react: { session.react($0, to: message) })
+            }
+        }
+        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 11)
+        .background {
+            if mine {
+                shape.fill(LinearGradient(colors: style.sent, startPoint: .top, endPoint: .bottom))
+            } else {
+                shape.fill(style.received)
+            }
+        }
+        .overlay(shape.strokeBorder(style.line.opacity(0.55), lineWidth: 1).allowsHitTesting(false))
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+        .contextMenu {
+            Button("复制消息") { copy(message.text) }
+            Button("引用消息") { quoted = message }
+            if mine && message.text != "消息已撤回" { Button("撤回消息") { session.recall(message) } }
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let attachment {
+                HStack {
+                    NapaIcon(name: "photo")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("图片已准备好").fontWeight(.bold)
+                        Text(attachment.name).lineLimit(1)
+                    }
+                    Spacer()
+                    Button("取消图片") { self.attachment = nil }.buttonStyle(NapaButtonStyle(height: 26))
+                }
+                .font(.system(size: 13)).padding(8).napaField(radius: 10)
+            }
+            if let quoted {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("引用 \(quoted.displayName ?? quoted.username)").fontWeight(.bold)
+                        Text(quoted.text).lineLimit(1)
+                    }
+                    Spacer()
+                    Button("取消引用") { self.quoted = nil }.buttonStyle(NapaButtonStyle(height: 26))
+                }
+                .font(.system(size: 13)).padding(8).napaField(radius: 10)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                NapaMention(users: orderedUsers.filter { $0.id != session.user?.id }) { draft += "@\($0) " }
+                if size.width > 760 {
+                    Button { selectingFile = true } label: { NapaIcon(name: "photo").frame(width: 40, height: 40) }
+                        .buttonStyle(.plain).napaGlass(.compact, radius: 20)
+                        .help("发送图片").accessibilityLabel("发送图片").disabled(session.isSending)
+                }
+                if size.width > 860 {
+                    unavailable("voice", "语音消息")
+                    unavailable("sticker", "表情包")
+                }
+                ZStack(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text("输入消息，Enter 发送，Shift+Enter 换行")
+                            .font(.system(size: 16)).foregroundStyle(style.placeholder)
+                            .padding(.leading, 13).padding(.top, 13).allowsHitTesting(false)
+                    }
+                    NapaMultiline(text: $draft, active: !session.isSending, onSubmit: send)
+                        .padding(.horizontal, 9).padding(.vertical, 8)
+                }
+                .frame(height: 64).frame(maxWidth: .infinity).napaField(radius: 16)
+                Button(action: send) { NapaIcon(name: "send", size: 19).frame(width: 30) }
+                    .buttonStyle(NapaButtonStyle(fill: .primary, height: 64, radius: 27))
+                    .help("发送").accessibilityLabel("发送")
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled((attachment == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || session.isSending)
+            }
+        }
+        .padding(13)
+        .napaGlass(.composer, radius: 28)
+        .dropDestination(for: URL.self) { candidates, _ in
+            guard let url = candidates.first, !session.isSending else { return false }
+            stageAttachment(url)
+            return true
+        }
+    }
+
+    private func unavailable(_ icon: String, _ title: String) -> some View {
+        NapaIcon(name: icon).foregroundStyle(style.ink.opacity(0.67))
+            .frame(width: 40, height: 40).napaGlass(.compact, radius: 20)
+            .accessibilityElement().accessibilityLabel("\(title)（本版未开放）")
+            .help("\(title) · 本版未开放")
+    }
+
+    private func stageAttachment(_ url: URL) {
+        do {
+            attachment = try NapaAttachment(url: url, limit: ChatSession.maximumImageBytes)
+            attachmentNotice = nil
+        } catch { attachmentNotice = error.localizedDescription }
+    }
+
+    private func send() {
+        if let attachment {
+            attachmentNotice = nil
+            session.sendImage(attachment.bytes, mime: attachment.mime) { result in
+                if case .confirmed = result { self.attachment = nil }
+            }
+            return
+        }
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let content: String
+        if let quoted {
+            let name = (quoted.displayName ?? quoted.username).replacingOccurrences(of: ":", with: "：")
+            let excerpt = quoted.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            content = "> 引用 \(name): \(excerpt.prefix(80))\n\n" + draft
+        } else {
+            content = draft
+        }
+        session.send(content) {
+            if case .confirmed = $0 {
+                draft = ""
+                quoted = nil
+            }
+        }
+    }
+
+    private func quotedParts(_ text: String) -> (quote: String, body: String)? {
+        let prefix = "> 引用 "
+        guard text.hasPrefix(prefix), let end = text.range(of: "\n\n") else { return nil }
+        let header = String(text[..<end.lowerBound].dropFirst(prefix.count))
+        guard header.contains(": ") else { return nil }
+        return (header, String(text[end.upperBound...]))
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+private struct NapaThreadBottom: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        if let next = nextValue() { value = next }
+    }
+}
+
+private struct NapaReactions: View {
+    @Environment(\.napa) private var style
+    let message: UniMessage
+    let react: (String) -> Void
+    @NapaState private var open = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(message.reactions ?? []) { item in
+                Button("\(item.reaction) \(item.count)") { react(item.reaction) }
+                    .font(.system(size: 12)).buttonStyle(.plain)
+                    .padding(.horizontal, 7).frame(height: 26)
+                    .background(style.blue.opacity(item.mine ? 0.27 : 0.12), in: Capsule())
+            }
+            Button { open.toggle() } label: {
+                Text("+").font(.system(size: 17)).foregroundStyle(style.secondary.opacity(0.65))
+                    .frame(width: 30, height: 27)
+                    .background(.white.opacity(0.10), in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.43), lineWidth: 1))
+            }
+            .buttonStyle(.plain).accessibilityLabel("添加 Reaction")
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                HStack {
+                    ForEach(ChatSession.reactions, id: \.self) { item in
+                        Button(item) { react(item); open = false }.font(.system(size: 22)).buttonStyle(.plain)
+                    }
+                }
+                .padding(10)
+            }
+        }
+    }
+}
+
+private struct NapaMention: View {
+    let users: [UniUser]
+    let insert: (String) -> Void
+    @NapaState private var open = false
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            Text("@").font(.system(size: 16, weight: .bold)).frame(width: 40, height: 40)
+        }
+        .buttonStyle(.plain).napaGlass(.compact, radius: 20).help("提及在线用户")
+        .accessibilityLabel("提及在线用户")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading) {
+                if users.isEmpty { Text("暂无可提及用户") }
+                ForEach(users) { user in
+                    Button(user.name) { insert(user.name); open = false }.buttonStyle(.plain)
+                }
+            }
+            .padding(12)
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func defaultScrollAnchorCompatibility(_ anchor: UnitPoint) -> some View {
+        if #available(macOS 15, *) { self.defaultScrollAnchor(anchor, for: .initialOffset) } else { self }
+    }
+}
+
+enum NapaDate {
+    private static let preciseISO: ISO8601DateFormatter = {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return format
+    }()
+    private static let plainISO = ISO8601DateFormatter()
+    private static let clock: DateFormatter = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "HH:mm"
+        return format
+    }()
+
+    static func time(_ value: String) -> String {
+        guard let date = preciseISO.date(from: value) ?? plainISO.date(from: value) else { return "" }
+        return clock.string(from: date)
+    }
+}
+
+struct NapaMultiline: NSViewRepresentable {
+    @Binding var text: String
+    var active: Bool
+    var onSubmit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        guard let editor = scroll.documentView as? NSTextView else { return scroll }
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = false
+        editor.backgroundColor = .clear
+        editor.drawsBackground = false
+        editor.isRichText = false
+        editor.allowsUndo = true
+        editor.font = .systemFont(ofSize: 16)
+        editor.textContainerInset = NSSize(width: 0, height: 3)
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.setAccessibilityLabel("输入消息")
+        editor.delegate = context.coordinator
+        return scroll
+    }
+
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let editor = view.documentView as? NSTextView else { return }
+        editor.isEditable = active
+        if editor.string != text { editor.string = text }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: NapaMultiline
+        init(_ parent: NapaMultiline) { self.parent = parent }
+        func textDidChange(_ notification: Notification) {
+            if let view = notification.object as? NSTextView { parent.text = view.string }
+        }
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            guard commandSelector == #selector(NSResponder.insertNewline(_:)), !textView.hasMarkedText(),
+                  NSApp.currentEvent?.modifierFlags.contains(.shift) != true else { return false }
+            parent.onSubmit()
+            return true
+        }
+    }
+}
