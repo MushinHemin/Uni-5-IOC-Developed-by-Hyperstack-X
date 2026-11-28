@@ -45,6 +45,8 @@ struct NapaPreferences: View {
     @Binding var sound: Bool
     @Binding var desktopNotices: Bool
     @Binding var remember: Bool
+    @Binding var classic: Bool
+    @NapaState private var timeMachine = ClassicUnlock()
     let address: String
     let defaultAddress: String
     let saveAddress: (String) -> String
@@ -76,6 +78,13 @@ struct NapaPreferences: View {
                 }
             }
             NapaPanelSection("外观") {
+                if classic {
+                    Button("返回 Napa Valley") {
+                        classic = false
+                        timeMachine.reset()
+                    }
+                    .buttonStyle(NapaButtonStyle(fill: .primary, height: 32))
+                }
                 HStack(spacing: 8) {
                     ForEach(NapaTheme.allCases) { mode in
                         Button { theme = mode } label: {
@@ -89,13 +98,20 @@ struct NapaPreferences: View {
                     Spacer()
                     Text("\(Int(glass * 100))%").monospacedDigit()
                 }
-                Slider(value: $glass, in: 0...1, step: 0.01).accessibilityLabel("液态玻璃效果强度")
+                Slider(value: $glass, in: 0...1, step: 0.01)
+                    .accessibilityLabel("液态玻璃效果强度")
+                    .onChange(of: glass) { _, value in if value > 0.001 { timeMachine.reset() } }
                 HStack {
-                    Text("更透明")
+                    Button("透明") { timeMachine.registerTap(slider: glass) }
+                        .buttonStyle(.plain)
                     Spacer()
                     Text("更柔和")
                 }
                 .font(.system(size: 12)).foregroundStyle(style.secondary)
+                if timeMachine.revealed && !classic {
+                    Button("时光机 · Uni 3 Classic") { classic = true }
+                        .buttonStyle(NapaButtonStyle(fill: .selected, height: 32))
+                }
                 Toggle("减少透明度（关闭时跟随系统）", isOn: $reduceTransparency)
                 Toggle("减少动效（关闭时跟随系统）", isOn: $reduceMotion)
                 Button("高级外观", action: openAppearance).buttonStyle(NapaButtonStyle(height: 32))

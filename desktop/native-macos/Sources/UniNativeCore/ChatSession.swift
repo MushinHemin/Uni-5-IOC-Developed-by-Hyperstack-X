@@ -17,6 +17,10 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var endpoint: ServerAddress?
     @Published public private(set) var connectionStatus: ConnectionStatus = .idle
     @Published public private(set) var connectionIssue: ConnectionIssue?
+    @Published public private(set) var supportsCalls = false
+    private let callEvents = PassthroughSubject<CallTransportEvent, Never>()
+    public var callTransport: AnyPublisher<CallTransportEvent, Never> { callEvents.eraseToAnyPublisher() }
+    private var callRequests: [Int: (CheckedContinuation<CallReply, Error>, Task<Void, Never>)] = [:]
 
     @Published public private(set) var people: [UniUser] = []
     @Published public private(set) var notices: [UniNotice] = []
@@ -754,6 +758,28 @@ public final class ChatSession: ObservableObject {
         transport?.send(message.event, payload: payload, ack: acknowledgement)
     }
 
+    public func requestCall(_ action: CallAction, payload: [String: Any]) async throws -> CallReply {
+        guard supportsCalls, user != nil, let transport, callRequests.count < 128 else {
+            throw CallTransportError.offline
+        }
+        acknowledgement += 1
+        let requestID = acknowledgement
+        return try await withCheckedThrowingContinuation { continuation in
+            let timeout = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(4_500)) } catch { return }
+                self?.completeCallRequest(requestID, with: .failure(CallTransportError.timeout))
+            }
+            callRequests[requestID] = (continuation, timeout)
+            transport.send("uni-call:" + action.rawValue, payload: payload, ack: requestID)
+        }
+    }
+
+    private func completeCallRequest(_ id: Int, with result: Result<CallReply, Error>) {
+        guard let (continuation, timeout) = callRequests.removeValue(forKey: id) else { return }
+        timeout.cancel()
+        continuation.resume(with: result)
+    }
+
     private func receive(_ packet: SocketPacket) {
         switch packet {
         case .connected:
@@ -765,6 +791,16 @@ public final class ChatSession: ObservableObject {
         case .event(let name, let arguments):
             receiveEvent(name, payload: arguments.first)
         case .acknowledgement(let id, let arguments):
+            if callRequests[id] != nil {
+                if let reply: CallReply = decode(arguments.first) {
+                    if reply.ok { completeCallRequest(id, with: .success(reply)) }
+                    else {
+                        completeCallRequest(id, with: .failure(CallTransportError.rejected(code: reply.code ?? "unknown",
+                                                                                           message: reply.error ?? "通话操作失败")))
+                    }
+                } else { completeCallRequest(id, with: .failure(CallTransportError.invalidResponse)) }
+                return
+            }
             if let read = pendingRead, id == read.id {
                 receiptTimeout?.cancel()
                 pendingRead = nil
@@ -813,6 +849,8 @@ public final class ChatSession: ObservableObject {
                                 login: SignIn(account: signIn.account, password: signIn.password, remember: false, nickname: nil),
                                 userID: identity.id)
             user = identity
+            supportsCalls = (data["features"] as? [String: Bool])?["uniCall"] == true
+            if supportsCalls { callEvents.send(.authorized(userID: identity.id)) }
             measureLatency()
             latencyLoop = Task { [weak self] in
                 while !Task.isCancelled {
@@ -830,6 +868,10 @@ public final class ChatSession: ObservableObject {
             disconnect(notice: payload as? String ?? "需要重新登录。")
         case "loggedOut":
             disconnect(notice: "当前会话已失效，请重新登录。")
+        case "uni-call:state":
+            if supportsCalls, let snapshot: CallSnapshot = decode(payload) { callEvents.send(.state(snapshot)) }
+        case "uni-call:signal":
+            if supportsCalls, let signal: CallSignal = decode(payload) { callEvents.send(.signal(signal)) }
         default:
             guard let user else { return }
             receiveChatEvent(name, payload: payload, currentUser: user)
@@ -1086,6 +1128,9 @@ public final class ChatSession: ObservableObject {
 
     private func disconnect(notice: String?, preservingRecovery: Bool = false) {
         connectionGeneration += 1
+        supportsCalls = false
+        callEvents.send(.disconnected(recoverable: preservingRecovery))
+        for id in Array(callRequests.keys) { completeCallRequest(id, with: .failure(CallTransportError.offline)) }
         retryTask?.cancel()
         retryTask = nil
         diagnosisTask?.cancel()

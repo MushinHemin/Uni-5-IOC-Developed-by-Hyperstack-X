@@ -22,8 +22,9 @@ struct NapaStyle {
     let glass: Double
     var appearance: AuroraAppearance = .init()
     var lowPower = false
+    var classic = false
 
-    var useOptics: Bool { !reduceTransparency && appearance.material.preset != .solid }
+    var useOptics: Bool { !classic && !reduceTransparency && appearance.material.preset != .solid }
     var quality: GlassQuality { appearance.quality.resolved(for: lowPower) }
     var optics: GlassMaterial {
         var value = appearance.material
@@ -32,23 +33,25 @@ struct NapaStyle {
     }
     var motion: UniMotion { UniMotion(speed: appearance.speed, elasticity: appearance.elasticity, reduced: reduceMotion) }
 
-    var ink: Color { Color(hex: dark ? 0xf5f7fb : 0x1d1d1f) }
-    var secondary: Color { Color(hex: dark ? 0xd9e4f6 : 0x303e52) }
-    var placeholder: Color { Color(hex: dark ? 0xafbed5 : 0x43516a) }
-    var blue: Color { Color(hex: dark ? 0x66aaff : 0x007aff) }
-    var line: Color { dark ? .white.opacity(0.14) : Color(hex: 0x3c3c43).opacity(0.16) }
-    var tint: Color { Color(hex: dark ? 0x141d2f : 0xebf2f9) }
-    var opaque: Color { Color(hex: dark ? 0x17243a : 0xf1f5fc) }
-    var field: Color { reduceTransparency ? opaque : (dark ? Color(hex: 0x0c1629).opacity(0.58) : tint.opacity(0.30)) }
-    var danger: Color { Color(hex: dark ? 0xff453a : 0xe4271c) }
-    var received: Color { dark ? Color(hex: 0x141b2c).opacity(0.72) : .white.opacity(0.78) }
+    var ink: Color { classic ? BelugaClassic.ink : Color(hex: dark ? 0xf5f7fb : 0x1d1d1f) }
+    var secondary: Color { classic ? BelugaClassic.secondary : Color(hex: dark ? 0xd9e4f6 : 0x303e52) }
+    var placeholder: Color { classic ? BelugaClassic.secondary : Color(hex: dark ? 0xafbed5 : 0x43516a) }
+    var blue: Color { classic ? BelugaClassic.brand : Color(hex: dark ? 0x66aaff : 0x007aff) }
+    var line: Color { classic ? BelugaClassic.border : (dark ? .white.opacity(0.14) : Color(hex: 0x3c3c43).opacity(0.16)) }
+    var tint: Color { classic ? BelugaClassic.surface : Color(hex: dark ? 0x141d2f : 0xebf2f9) }
+    var opaque: Color { classic ? BelugaClassic.panel : Color(hex: dark ? 0x17243a : 0xf1f5fc) }
+    var field: Color { classic ? BelugaClassic.panel : reduceTransparency ? opaque : (dark ? Color(hex: 0x0c1629).opacity(0.58) : tint.opacity(0.30)) }
+    var danger: Color { classic ? BelugaClassic.danger : Color(hex: dark ? 0xff453a : 0xe4271c) }
+    var received: Color { classic ? BelugaClassic.received : dark ? Color(hex: 0x141b2c).opacity(0.72) : .white.opacity(0.78) }
     var sent: [Color] {
-        dark ? [Color(hex: 0x3976c2).opacity(0.66), Color(hex: 0x2d69b4).opacity(0.54)]
+        if classic { return [BelugaClassic.sent, BelugaClassic.sent] }
+        return dark ? [Color(hex: 0x3976c2).opacity(0.66), Color(hex: 0x2d69b4).opacity(0.54)]
              : [Color(hex: 0xeaf4ff), Color(hex: 0xe8f2ff)]
     }
     var navigate: Animation? { motion.navigation }
     var fast: Animation? { motion.response }
     var spring: Animation? { motion.spring }
+    func corner(_ radius: CGFloat) -> CGFloat { classic ? min(BelugaClassic.radius, radius) : radius }
 
     static let standard = NapaStyle(dark: false, reduceTransparency: false, reduceMotion: false, glass: 0.5)
 }
@@ -148,7 +151,7 @@ struct NapaGlass: ViewModifier {
     let role: NapaMaterial
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: style.corner(radius), style: .continuous)
         content
             .background {
                 background
@@ -180,7 +183,9 @@ struct NapaGlass: ViewModifier {
 
     @ViewBuilder
     private var background: some View {
-        if !style.useOptics {
+        if style.classic {
+            role == .compact || role == .composer ? BelugaClassic.surface : BelugaClassic.panel
+        } else if !style.useOptics {
             style.opaque
         } else {
             switch role {
@@ -280,7 +285,7 @@ private struct NapaFieldStyle: ViewModifier {
     let focused: Bool
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius)
+        let shape = RoundedRectangle(cornerRadius: style.corner(radius))
         content
             .background(focused ? style.dark ? Color(hex: 0x121d2e) : Color(hex: 0xf6f6f7) : style.field, in: shape)
             .overlay(shape.strokeBorder(focused ? style.blue : style.line, lineWidth: focused ? 1.35 : 1).allowsHitTesting(false))
@@ -300,7 +305,7 @@ struct NapaButtonStyle: ButtonStyle {
     var padding: CGFloat = 12
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius)
+        let shape = RoundedRectangle(cornerRadius: style.corner(radius))
         configuration.label
             .font(.system(size: 16, weight: fill == .primary || fill == .selected ? .bold : .semibold))
             .foregroundStyle(fill == .primary ? (style.dark ? Color(hex: 0x061b38) : .white) : fill == .selected ? .white : style.ink)
@@ -308,6 +313,25 @@ struct NapaButtonStyle: ButtonStyle {
             .frame(minHeight: height)
             .contentShape(shape)
             .background {
+                if style.classic {
+                    shape.fill(fill == .primary || fill == .selected ? BelugaClassic.brand :
+                        fill == .bare && !hover ? .clear : BelugaClassic.surface)
+                } else {
+                    modernFill(shape)
+                }
+            }
+            .overlay(shape.strokeBorder(fill == .bare ? .clear : fill == .selected ? style.blue :
+                                            style.classic ? style.line : .white.opacity(style.dark ? 0.22 : 0.57),
+                                        lineWidth: 1).allowsHitTesting(false))
+            .opacity(enabled ? 1 : 0.55)
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.976 : 1)
+            .onHover { hover = $0 }
+            .animation(style.fast, value: hover)
+            .animation(style.motion.press, value: configuration.isPressed)
+    }
+
+    @ViewBuilder
+    private func modernFill(_ shape: RoundedRectangle) -> some View {
                 switch fill {
                 case .primary:
                     ZStack {
@@ -325,14 +349,6 @@ struct NapaButtonStyle: ButtonStyle {
                 case .bare:
                     shape.fill(style.tint.opacity(hover ? 0.31 : 0))
                 }
-            }
-            .overlay(shape.strokeBorder(fill == .bare ? .clear : fill == .selected ? style.blue :
-                                            .white.opacity(style.dark ? 0.22 : 0.57), lineWidth: 1).allowsHitTesting(false))
-            .opacity(enabled ? 1 : 0.55)
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.976 : 1)
-            .onHover { hover = $0 }
-            .animation(style.fast, value: hover)
-            .animation(style.motion.press, value: configuration.isPressed)
     }
 }
 

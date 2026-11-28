@@ -1,6 +1,8 @@
 import AppKit
 import SwiftUI
 import UniNativeCore
+import UniCallNative
+import UniAudioCore
 import UserNotifications
 
 @main
@@ -107,16 +109,20 @@ struct NapaActions {
     let profile: (String) -> Void
     let openChat: (ChatTarget) -> Void
     let openEditor: () -> Void
+    let startCall: (CallPeer) -> Void
 }
 
 struct NapaWindow: View {
     @ObservedObject var session: ChatSession
     @ObservedObject var appDelegate: AppDelegate
+    @StateObject private var call: UniCallController
+    @StateObject private var voice: UniVoiceSession
     @StateObject private var connectionWatch = MacConnectionWatch()
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.accessibilityReduceTransparency) private var systemTransparency
     @Environment(\.accessibilityReduceMotion) private var systemMotion
     @AppStorage("napa-theme") private var theme: NapaTheme = .system
+    @AppStorage("uni-resonance-classic") private var classic = false
     @AppStorage("napa-glass") private var glass = 0.5
     @AppStorage("aurora-appearance-v1") private var opticalPreferences = Data()
     @NapaState private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -142,6 +148,17 @@ struct NapaWindow: View {
     @NapaState private var transientAppearance: AuroraAppearance?
     #endif
 
+    init(session: ChatSession, appDelegate: AppDelegate) {
+        self.session = session
+        self.appDelegate = appDelegate
+        let voice = UniVoiceSession(maximumBytes: ChatSession.maximumVoiceBytes)
+        let call = UniCallController(session: session)
+        call.canUseMicrophone = { [weak voice] in voice?.captureInProgress == false }
+        voice.mayRecord = { [weak call] in call?.isActive == false }
+        _call = StateObject(wrappedValue: call)
+        _voice = StateObject(wrappedValue: voice)
+    }
+
     private static let defaultAddress = Bundle.main.object(forInfoDictionaryKey: "UniDefaultServer") as? String ?? ""
     private var resolvedServer: String { customServer.isEmpty ? Self.defaultAddress : customServer }
     private var appearance: Binding<AuroraAppearance> {
@@ -157,15 +174,17 @@ struct NapaWindow: View {
         #else
         let optics = appearance.wrappedValue
         #endif
-        return NapaStyle(dark: (chosenTheme.scheme ?? systemScheme) == .dark, reduceTransparency: reduceTransparency || systemTransparency,
-                  reduceMotion: reduceMotion || systemMotion, glass: glass, appearance: optics, lowPower: lowPower)
+        return NapaStyle(dark: !classic && (chosenTheme.scheme ?? systemScheme) == .dark,
+                         reduceTransparency: classic || reduceTransparency || systemTransparency,
+                         reduceMotion: reduceMotion || systemMotion, glass: glass, appearance: optics, lowPower: lowPower,
+                         classic: classic)
     }
     private var actions: NapaActions {
         NapaActions(appearance: toggleTheme, show: show, switchAccount: switchAccount, navigate: navigate,
                     profile: { session.openProfile($0); show(.profile) }, openChat: openChat, openEditor: {
                         showcaseEditor = true
                         navigate(.forum)
-                    })
+                    }, startCall: call.start)
     }
 
     var body: some View {
@@ -264,7 +283,7 @@ struct NapaWindow: View {
     private var visualScene: some View {
         GeometryReader { proxy in
             ZStack {
-                NapaWallpaper(size: proxy.size)
+                if classic { BelugaBackdrop() } else { NapaWallpaper(size: proxy.size) }
                 if page == .auth && !style.reduceTransparency {
                     NapaAuthBackdrop(size: proxy.size).transition(.opacity)
                 }
@@ -281,13 +300,20 @@ struct NapaWindow: View {
                     .padding(16)
                 }
                 if let overlay { overlays(overlay, size: proxy.size).zIndex(5) }
+                if let presentation = call.presentation {
+                    ResonanceCallPanel(call: call, view: presentation)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, 75).padding(.trailing, 21)
+                        .transition(style.motion.popup).zIndex(6)
+                }
             }
             .coordinateSpace(name: "NapaStage")
             .environment(\.napaSize, proxy.size)
         }
         .environment(\.napa, style)
         .foregroundStyle(style.ink)
-        .preferredColorScheme(chosenTheme.scheme)
+        .animation(style.motion.response, value: call.presentation != nil)
+        .preferredColorScheme(classic ? .light : chosenTheme.scheme)
         .onChange(of: session.user?.id) { _, next in navigate(next == nil ? .auth : .home) }
         .onChange(of: session.room?.id) { old, next in
             if next != nil { navigate(.chat) }
@@ -300,7 +326,9 @@ struct NapaWindow: View {
     }
 
     @ViewBuilder private func pageContent(_ size: CGSize) -> some View {
-        let stage = CGSize(width: min(size.width * 0.9, 1720), height: min(size.height * 0.9, 980))
+        let stage = classic
+            ? CGSize(width: min(size.width - 44, 1120), height: min(size.height - 72, 780))
+            : CGSize(width: min(size.width * 0.9, 1720), height: min(size.height * 0.9, 980))
         Group {
             switch page {
             case .auth:
@@ -312,7 +340,8 @@ struct NapaWindow: View {
             case .lobby:
                 NapaLobby(session: session, actions: actions, size: stage)
             case .chat:
-                NapaChat(session: session, actions: actions, size: stage, requestedMessage: requestedChatMessage, leave: leaveChat)
+                NapaChat(session: session, actions: actions, size: stage, requestedMessage: requestedChatMessage,
+                         callInUse: call.isActive, voice: voice, leave: leaveChat)
             case .forum:
                 NapaForum(session: session, actions: actions, size: stage, startComposer: showcaseEditor)
             case .workspace:
@@ -360,6 +389,7 @@ struct NapaWindow: View {
     }
 
     private func toggleTheme() {
+        guard !classic else { show(.settings); return }
         withAnimation(style.fast) {
             transientTheme = nil
             theme = style.dark ? .light : .dark
@@ -398,6 +428,7 @@ struct NapaWindow: View {
             case .settings:
                 NapaPreferences(session: session, theme: $theme, glass: $glass, reduceTransparency: $reduceTransparency,
                                 reduceMotion: $reduceMotion, sound: $sound, desktopNotices: $desktopNotices, remember: $remember,
+                                classic: $classic,
                                 address: customServer, defaultAddress: Self.defaultAddress, saveAddress: saveAddress,
                                 keychain: useKeychain, switchAccount: switchAccount, openProfile: actions.profile, openNetwork: { show(.network) },
                                 openAppearance: { show(.appearance) })

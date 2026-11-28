@@ -15,6 +15,11 @@ for (const name of files) {
   fs.copyFileSync(path.join(root, name), to);
 }
 fs.symlinkSync(path.join(dependencies, 'node_modules'), path.join(sandbox, 'node_modules'));
+const servesWeb = Boolean(process.env.UNI_PLAYWRIGHT_MODULE || process.env.UNI_TEST_SERVE_WEB === '1');
+if (servesWeb) {
+  fs.symlinkSync(path.join(root, 'public'), path.join(sandbox, 'public'));
+  fs.appendFileSync(path.join(sandbox, 'server.js'), '\nmodule.exports = { ALLOWED_ORIGINS };\n');
+}
 
 // Drop exactly one committed ACK for marked test messages. This hook exists only
 // in the isolated server process and leaves the real persistence handler intact.
@@ -70,14 +75,18 @@ process.env.PORT = '0';
 process.env.ADMIN_ACCOUNT = 'fixture_admin';
 process.env.ADMIN_PASSWORD = 'Local-Fixture-Admin-Password';
 process.env.ALLOWED_ORIGINS = 'http://127.0.0.1';
+process.env.UNI_CALL_STUN_URLS = '';
+process.env.UNI_CALL_TURN_URLS = '';
+process.env.UNI_CALL_TURN_SECRET = '';
+process.env.UNI_CALL_ICE_POLICY = 'all';
 const listen = http.Server.prototype.listen;
-let server;
+let server, allowedOrigins;
 http.Server.prototype.listen = function (_port, callback) {
   server = this;
   return listen.call(this, 0, '127.0.0.1', callback);
 };
 try {
-  require(path.join(sandbox, 'server.js'));
+  ({ ALLOWED_ORIGINS: allowedOrigins } = require(path.join(sandbox, 'server.js')));
 } finally {
   http.Server.prototype.listen = listen;
 }
@@ -92,6 +101,7 @@ function waitFor(socket, event) {
 
 async function createAccounts() {
   const endpoint = 'http://127.0.0.1:' + server.address().port;
+  if (servesWeb) allowedOrigins.push(endpoint);
   const seed = io(endpoint, { transports: ['websocket'], reconnection: false });
   try {
     await waitFor(seed, 'connect');

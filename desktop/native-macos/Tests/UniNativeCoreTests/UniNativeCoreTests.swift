@@ -6,6 +6,21 @@ import UniNativeEditor
 
 struct UniNativeCoreTests {
     @Test
+    func testClassicUnlockRequiresFiveContinuousTapsAtMinimum() {
+        var lock = ClassicUnlock()
+        let clock = ContinuousClock.now
+        for offset in 0..<6 { lock.registerTap(slider: 0.5, now: clock + .milliseconds(offset * 100)) }
+        #expect(!lock.revealed)
+        for offset in 0..<4 { lock.registerTap(slider: 0, now: clock + .milliseconds(offset * 100)) }
+        lock.registerTap(slider: 0, now: clock + .seconds(4))
+        #expect(!lock.revealed)
+        for offset in 1...4 { lock.registerTap(slider: 0, now: clock + .seconds(4) + .milliseconds(offset * 100)) }
+        #expect(lock.revealed)
+        lock.reset()
+        #expect(!lock.revealed)
+    }
+
+    @Test
     func testEndpointsAreCanonicalAndPlaintextStaysOnLoopback() throws {
         let server = try ServerAddress(" HTTPS://Uni.Example.COM:443/ ")
         #expect(server.origin == "https://uni.example.com")

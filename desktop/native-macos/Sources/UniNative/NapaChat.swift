@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniNativeCore
+import UniAudioCore
 import UniformTypeIdentifiers
 
 struct NapaChat: View {
@@ -10,6 +11,8 @@ struct NapaChat: View {
     let actions: NapaActions
     let size: CGSize
     let requestedMessage: String?
+    let callInUse: Bool
+    @ObservedObject var voice: UniVoiceSession
     let leave: (NapaPage) -> Void
     @NapaState private var draft = ""
     @NapaState private var lastVisible: String?
@@ -25,16 +28,17 @@ struct NapaChat: View {
     @NapaState private var searchRemaining = 0
     @NapaState private var searchNotice: String?
     @NapaState private var confirmingDiscard = false
-    @StateObject private var voice = FidelityVoice()
     @NapaState private var selectingFile = false
     @NapaState private var showingStickers = false
     @NapaState private var attachmentNotice: String?
 
     var body: some View {
-        let radius = min(48, max(36, size.width * 0.0367))
+        let radius = style.corner(min(48, max(36, size.width * 0.0367)))
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                sidebar.frame(width: size.width >= 900 ? max(300, min(420, size.width * 0.2667)) : 230)
+                sidebar.frame(width: style.classic ? min(BelugaClassic.sidebarWidth, size.width * 0.35) :
+                              size.width >= 900 ? max(300, min(420, size.width * 0.2667)) : 230)
+                    .background(style.classic ? BelugaClassic.sidebar : Color.clear)
                 Rectangle().fill(style.line).frame(width: 1)
                 VStack(spacing: 0) {
                     header
@@ -87,10 +91,10 @@ struct NapaChat: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Text("U").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                Text(style.classic ? "B" : "U").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
                     .frame(width: 42, height: 42).background(style.blue, in: RoundedRectangle(cornerRadius: 11))
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Uni 5.6 Napa Valley").font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(style.classic ? "Beluga Chat" : "Uni 5.6 Napa Valley").font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                     Text("\(session.user?.name ?? "") 已加入").font(.system(size: 13)).foregroundStyle(style.secondary)
                 }
                 Spacer(minLength: 0)
@@ -189,8 +193,13 @@ struct NapaChat: View {
                     .foregroundStyle(style.secondary).font(.system(size: 13))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if session.room?.type == "private" && size.width > 970 {
-                unavailable("phone", "Uni Call")
+            if session.supportsCalls, session.room?.type == "private", let id = session.room?.targetUserId {
+                NapaIconButton(icon: "phone", title: "Uni Call 语音通话", showTitle: false) {
+                    let partner = session.targets.first { $0.kind == .person && $0.serverID == id }
+                    actions.startCall(CallPeer(id: id, displayName: partner?.title ?? session.room?.name ?? "联系人",
+                                               avatar: partner?.avatar))
+                }
+                .disabled(voice.captureInProgress || callInUse)
             }
             NapaToolSet(session: session, actions: actions, labels: size.width > 950, appearance: false)
             NapaIconButton(icon: "back", title: "返回", showTitle: size.width > 900) { leave(.home) }.disabled(session.isSending)
@@ -365,8 +374,10 @@ struct NapaChat: View {
     }
 
     private func bubble(_ message: UniMessage, mine: Bool) -> some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: mine ? 24 : 10,
-                                           bottomTrailingRadius: mine ? 10 : 24, topTrailingRadius: 24)
+        let shape = UnevenRoundedRectangle(topLeadingRadius: style.corner(24),
+                                           bottomLeadingRadius: style.corner(mine ? 24 : 10),
+                                           bottomTrailingRadius: style.corner(mine ? 10 : 24),
+                                           topTrailingRadius: style.corner(24))
         return VStack(alignment: .leading, spacing: 7) {
             Text("\(message.displayName ?? message.username) · \(NapaDate.time(message.timestamp))")
                 .font(.system(size: 12)).foregroundStyle(style.secondary)
@@ -400,6 +411,7 @@ struct NapaChat: View {
                 }
                 .buttonStyle(NapaButtonStyle(height: 32))
                 .accessibilityLabel(voice.playingID == message.id ? "停止播放语音" : "播放语音")
+                if voice.playingID == message.id { voicePlaybackControls }
             } else {
                 Text(linkedText(quotedParts(message.text)?.body ?? message.text))
                     .font(.system(size: 16)).lineSpacing(4).textSelection(.enabled)
@@ -450,6 +462,9 @@ struct NapaChat: View {
                 .disabled(session.isSending)
                 .font(.system(size: 13)).padding(8).napaField(radius: 10)
             }
+            if voice.isRecording {
+                recordingControls
+            }
             if let clip = voice.clip {
                 HStack {
                     Label("语音 · \(clip.seconds) 秒", systemImage: "waveform")
@@ -460,6 +475,7 @@ struct NapaChat: View {
                 .buttonStyle(NapaButtonStyle(height: 24))
                 .disabled(session.isSending)
                 .font(.system(size: 13)).padding(8).napaField(radius: 10)
+                if voice.playingID == "draft" { voicePlaybackControls }
             }
             ForEach(Array(attachments.enumerated()), id: \.offset) { index, attachment in
                 HStack {
@@ -499,7 +515,7 @@ struct NapaChat: View {
                 .napaGlass(.compact, radius: 20)
                 .help(voice.isRecording ? "结束录音" : "开始录音")
                 .accessibilityLabel(voice.isRecording ? "结束录音" : "开始录音")
-                .disabled(session.isSending || voice.clip != nil)
+                .disabled(session.isSending || voice.clip != nil || voice.isRequesting || (callInUse && !voice.isRecording))
                 if size.width > 860 {
                     Button {
                         session.refreshStickers()
@@ -542,6 +558,47 @@ struct NapaChat: View {
             guard !session.isSending else { return false }
             return stageAttachments(candidates)
         }
+    }
+
+    private var recordingControls: some View {
+        HStack(spacing: 8) {
+            Label(String(format: "%02d:%02d", voice.recordingSeconds / 60, voice.recordingSeconds % 60),
+                  systemImage: voice.isPaused ? "pause.circle" : "mic.fill")
+                .monospacedDigit().accessibilityLabel("录音时长")
+            recordingWaveform
+            Spacer(minLength: 0)
+            Button(voice.isPaused ? "继续" : "暂停") { voice.pauseOrResume() }
+            Button("取消录音") { voice.cancelRecording() }
+            Button("完成录音") { voice.finish() }
+        }
+        .font(.system(size: 13))
+        .buttonStyle(NapaButtonStyle(height: 25))
+        .padding(8).napaField(radius: 10)
+    }
+
+    private var recordingWaveform: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(voice.recordingLevels.suffix(25).enumerated()), id: \.offset) { _, level in
+                Capsule().fill(style.blue.opacity(0.7)).frame(width: 2, height: max(2, level * 20))
+            }
+        }
+        .frame(width: 103, height: 22, alignment: .trailing)
+        .accessibilityHidden(true)
+    }
+
+    private var voicePlaybackControls: some View {
+        HStack(spacing: 8) {
+            Slider(value: Binding(get: { voice.playbackPosition }, set: voice.seek(to:)),
+                   in: 0...max(0.01, voice.playbackDuration))
+                .frame(width: 110).accessibilityLabel("语音播放进度")
+            Menu("\(voice.speed.formatted(.number.precision(.fractionLength(0...2))))×") {
+                ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { rate in
+                    Button("\(rate.formatted(.number.precision(.fractionLength(0...2))))×") { voice.selectSpeed(rate) }
+                }
+            }
+            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("播放速度")
+        }
+        .font(.system(size: 12))
     }
 
     private func unavailable(_ icon: String, _ title: String) -> some View {

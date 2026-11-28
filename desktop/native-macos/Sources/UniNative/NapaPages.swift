@@ -13,7 +13,9 @@ struct NapaHome: View {
             NapaRule()
             GeometryReader { proxy in
                 VStack(spacing: 14) {
-                    if size.width >= 790 {
+                    if style.classic {
+                        ScrollView { VStack(spacing: 9) { classicDestinations } }
+                    } else if size.width >= 790 {
                         cards
                     } else {
                         ScrollView { VStack(spacing: 12) { destinations(height: 150) } }
@@ -31,15 +33,15 @@ struct NapaHome: View {
         .napaGlass(.homeStructure, radius: windowRadius)
     }
 
-    private var windowRadius: CGFloat { min(48, max(36, size.width * 0.0367)) }
+    private var windowRadius: CGFloat { style.corner(min(48, max(36, size.width * 0.0367))) }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("UNI 5.6 NAPA VALLEY").font(.system(size: 13, weight: .heavy)).tracking(1.1)
+                Text(style.classic ? "BELUGA CHAT" : "UNI 5.6 NAPA VALLEY").font(.system(size: 13, weight: .heavy)).tracking(1.1)
                     .foregroundStyle(style.secondary)
                 Text("欢迎回来，\(session.user?.name ?? "")")
-                    .font(.system(size: min(52, size.width * 0.055), weight: .bold))
+                    .font(.system(size: style.classic ? 24 : min(52, size.width * 0.055), weight: .bold))
                     .lineSpacing(-3)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("选择你想进入的空间。").font(.system(size: 15)).foregroundStyle(style.secondary)
@@ -79,6 +81,32 @@ struct NapaHome: View {
             .frame(maxWidth: 206)
         }
         .buttonStyle(NapaButtonStyle(height: 44, radius: 23, padding: 7))
+    }
+
+    private var classicDestinations: some View {
+        VStack(spacing: 8) {
+            classicLink("聊天", detail: "进入群组、私聊和实时会话。", icon: "chat", page: .lobby)
+            classicLink("论坛", detail: "浏览帖子、发布想法、参与评论。", icon: "forum", page: .forum)
+            classicLink("我的内容", detail: "管理社区内容与通知偏好。", icon: "workspace", page: .workspace)
+        }
+    }
+
+    private func classicLink(_ title: String, detail: String, icon: String, page: NapaPage) -> some View {
+        Button { actions.navigate(page) } label: {
+            HStack(spacing: 14) {
+                NapaIcon(name: icon, size: 20).foregroundStyle(style.blue).frame(width: 36)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.system(size: 17, weight: .semibold))
+                    Text(detail).font(.system(size: 13)).foregroundStyle(style.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(style.blue)
+            }
+            .padding(11).frame(minHeight: 61)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .napaGlass(.compact, radius: BelugaClassic.radius)
     }
 
     private var cards: some View {
@@ -215,7 +243,7 @@ struct NapaToolSet: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if appearance {
+            if appearance && !style.classic {
                 NapaIconButton(icon: style.dark ? "sun" : "moon", title: "切换外观", action: actions.appearance)
             }
             NapaIconButton(icon: "mail", title: "公告信箱", badge: session.bulletins.filter { !$0.read }.count) { actions.show(.bulletins) }
@@ -225,13 +253,14 @@ struct NapaToolSet: View {
 }
 
 struct NapaStage<Header: View, Body: View>: View {
+    @Environment(\.napa) private var style
     let size: CGSize
     var headerHeight: CGFloat = 88
     @ViewBuilder let header: Header
     @ViewBuilder let pane: Body
 
     var body: some View {
-        let radius = min(48, max(36, size.width * 0.0367))
+        let radius = style.corner(min(48, max(36, size.width * 0.0367)))
         VStack(spacing: 0) {
             header.padding(.horizontal, 19).frame(height: headerHeight)
             NapaRule()

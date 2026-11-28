@@ -12,6 +12,8 @@ if [[ -e "$app" || -L "$app" ]]; then
 fi
 
 cd "$project"
+"$project/scripts/prepare-webrtc.sh"
+export UNI_USE_LOCAL_WEBRTC=1
 configuration="${UNI_BUILD_CONFIGURATION:-release}"
 build_options=(--configuration "$configuration")
 if [[ "${UNI_BUILD_BENCHMARK:-0}" == 1 ]]; then
@@ -35,11 +37,26 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$resources/Uni.icns"
 install -m 755 "$bin" "$bundle/Contents/MacOS/UniNative"
+framework_name=LiveKitWebRTC.framework
+web_rtc="$project/.build/resonance-vendor/LiveKitWebRTC.xcframework"
+mkdir -p "$bundle/Contents/Frameworks"
+framework="$bundle/Contents/Frameworks/$framework_name"
+/usr/bin/ditto "$web_rtc/macos-arm64_x86_64/$framework_name" "$framework"
+rtc_binary="$framework/Versions/A/LiveKitWebRTC"
+if [[ "$(lipo -archs "$rtc_binary")" != arm64 ]]; then
+  lipo "$rtc_binary" -thin arm64 -output "$staging/rtc-arm64"
+  install -m 755 "$staging/rtc-arm64" "$rtc_binary"
+fi
+install -m 644 "$web_rtc/LICENSE" "$resources/LiveKitWebRTC-LICENSE.txt"
+codesign --force --sign - --options runtime "$framework" >&2
+if ! otool -l "$bundle/Contents/MacOS/UniNative" | grep -Fq '@executable_path/../Frameworks'; then
+  install_name_tool -add_rpath '@executable_path/../Frameworks' "$bundle/Contents/MacOS/UniNative"
+fi
 install -m 644 "$project/Info.plist" "$bundle/Contents/Info.plist"
 plutil -lint "$bundle/Contents/Info.plist" >&2
 [[ "$(lipo -archs "$bundle/Contents/MacOS/UniNative")" == arm64 ]]
 codesign --force --sign - --options runtime --entitlements "$project/UniNative.entitlements" "$bundle" >&2
-codesign --verify --strict --verbose=2 "$bundle" >&2
+codesign --verify --deep --strict --verbose=2 "$bundle" >&2
 mv -n "$bundle" "$app"
 [[ ! -e "$bundle" ]]
 printf '%s\n' "$app"

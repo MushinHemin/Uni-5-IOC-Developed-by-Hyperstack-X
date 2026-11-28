@@ -35,9 +35,9 @@ struct NapaLogin: View {
                 NapaIconButton(icon: "switch", title: "切换用户", showTitle: true, action: actions.switchAccount)
             }
             .padding(.bottom, 14)
-            Text("进入 Uni 5.6 Napa Valley").font(.system(size: 22, weight: .bold))
+            Text(style.classic ? "加入 Beluga Chat" : "进入 Uni 5.6 Napa Valley").font(.system(size: 22, weight: .bold))
                 .frame(height: 30, alignment: .leading)
-            Text("一个账号，连接频道与私聊。")
+            Text(style.classic ? "登录后头像、昵称和消息撤回都会绑定到你的账号。" : "一个账号，连接频道与私聊。")
                 .font(.system(size: 16)).foregroundStyle(style.secondary)
                 .padding(.top, 8)
                 .frame(height: 50, alignment: .topLeading)
