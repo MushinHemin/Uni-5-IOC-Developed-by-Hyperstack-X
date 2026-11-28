@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UniMessageCore
 
 @MainActor
 public final class ChatSession: ObservableObject {
@@ -8,6 +9,7 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var selection: ChatTarget?
     @Published public private(set) var room: UniRoom?
     @Published public private(set) var messages: [UniMessage] = []
+    private var messageIndex = MessageIndex<String>()
     @Published public private(set) var latestLiveMessageID: String?
     @Published public private(set) var isSigningIn = false
     @Published public private(set) var isOpening = false
@@ -47,6 +49,7 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var canLoadOlder = false
     @Published public private(set) var isLoadingOlder = false
     @Published public private(set) var latencyMilliseconds: Int?
+    public private(set) var reconnectCount = 0
     @Published public private(set) var workspace: CommunityWorkspace?
     @Published public private(set) var noticePreferences: [NoticePreference] = []
     @Published public private(set) var workspaceNotice: String?
@@ -74,11 +77,6 @@ public final class ChatSession: ObservableObject {
         let users: [UniUser]
         let privateUnread: [String: Int]
         let chatUnreadCount: Int?
-    }
-
-    private struct RoomJoined: Decodable {
-        let room: UniRoom
-        let messages: [UniMessage]
     }
 
     private struct SendAck: Decodable {
@@ -255,6 +253,7 @@ public final class ChatSession: ObservableObject {
             connectionStatus = sleeping ? .sleeping : .waitingForNetwork
             return
         }
+        reconnectCount += 1
         attempt += 1
         let delay = ReconnectSchedule.seconds(attempt: attempt, jitter: Double.random(in: 0.8...1.2))
         connectionStatus = .retrying(attempt, Int(ceil(delay)))
@@ -407,7 +406,7 @@ public final class ChatSession: ObservableObject {
         guard !isOpening, !isSending, room != nil else { return }
         selection = nil
         room = nil
-        messages = []
+        replaceMessages([])
         latestLiveMessageID = nil
         chatNotice = nil
         roomActivity = nil
@@ -659,7 +658,7 @@ public final class ChatSession: ObservableObject {
         canLoadOlder = false
         resetHistoryRequests()
         room = nil
-        messages = []
+        replaceMessages([])
         latestLiveMessageID = nil
         chatNotice = nil
         isOpening = true
@@ -818,6 +817,8 @@ public final class ChatSession: ObservableObject {
                 if let nickname = signIn.nickname { payload["username"] = nickname }
                 transport?.send(signIn.nickname == nil ? "login" : "register", payload: payload)
             }
+        case .chat(let event):
+            if let user { receiveMessage(event, currentUser: user) }
         case .event(let name, let arguments):
             receiveEvent(name, payload: arguments.first)
         case .acknowledgement(let id, let arguments):
@@ -942,38 +943,18 @@ public final class ChatSession: ObservableObject {
             let data = payload as? [String: Any]
             if let updated: UniUser = decode(data?["user"]), updated.id == currentUser.id { user = updated }
         case "room joined":
-            guard isOpening else { return }
-            guard let joined: RoomJoined = decode(payload),
-                  creatingRoom ? joined.room.type == "group" : selection?.matches(joined.room) == true,
-                  joined.messages.allSatisfy({ $0.roomId == joined.room.id }) else {
-                disconnect(notice: "服务端返回的会话与当前选择不一致，请重新登录。")
-                return
-            }
-            deadline?.cancel()
-            room = joined.room
-            messages = joined.messages
-            if uncertainSend {
-                chatNotice = "上次发送未得到确认，可在原会话使用原发送编号重试。"
-                uncertainSend = false
-            }
-            canLoadOlder = joined.messages.count >= 300
-            isOpening = false
-            creatingRoom = false
-            if let selection, selection.kind == .person {
-                recentIDs.insert(selection.serverID)
-                rebuildTargets(ownID: currentUser.id)
+            if let joined: RoomJoined = decode(payload) {
+                receiveMessage(.joined(joined), currentUser: currentUser)
+            } else if isOpening {
+                disconnect(notice: "服务端返回了无效的会话。")
             }
         case "history":
-            if let room, let history: [UniMessage] = decode(payload),
-               history.allSatisfy({ $0.roomId == room.id }) { messages = history }
+            if let history: [UniMessage] = decode(payload) { receiveMessage(.history(history), currentUser: currentUser) }
         case "room history":
-            guard isLoadingOlder, let room, dataValue("roomId", in: payload) as? String == room.id else { return }
-            isLoadingOlder = false
-            paginationTimeout?.cancel()
-            canLoadOlder = dataValue("hasMore", in: payload) as? Bool ?? false
-            if let page: [UniMessage] = decode(dataValue("messages", in: payload)) {
-                let current = Set(messages.map(\.id))
-                messages = page.filter { $0.roomId == room.id && !current.contains($0.id) } + messages
+            if let page: RoomHistoryPage = decode(payload) { receiveMessage(.page(page), currentUser: currentUser) }
+        case "chat message", "message recalled":
+            if let message: UniMessage = decode(payload) {
+                receiveMessage(.message(message, recalled: name == "message recalled"), currentUser: currentUser)
             }
         case "system":
             guard let room, dataValue("roomId", in: payload) as? String == room.id,
@@ -981,17 +962,9 @@ public final class ChatSession: ObservableObject {
                   let type = dataValue("type", in: payload) as? String else { return }
             if type == "join" { roomActivity = "\(name) 加入了 \(room.name)" }
             if type == "leave" { roomActivity = "\(name) 离开了 \(room.name)" }
-        case "chat message", "message recalled":
-            guard let message: UniMessage = decode(payload), message.roomId == room?.id else { return }
-            if let index = messages.firstIndex(where: { $0.id == message.id }) {
-                messages[index] = message
-            } else if name == "chat message" {
-                latestLiveMessageID = message.id
-                messages.append(message)
-            }
         case "reaction:update":
             guard let id = dataValue("messageId", in: payload) as? String,
-                  let index = messages.firstIndex(where: { $0.id == id }),
+                  let index = messageIndex.position(of: id),
                   let reactions: [UniReaction] = decode(dataValue("reactions", in: payload)) else { return }
             messages[index].reactions = reactions
         case "room deleted":
@@ -1000,7 +973,7 @@ public final class ChatSession: ObservableObject {
                 if isSending { finishSend(.uncertain) }
                 selection = nil
                 self.room = nil
-                messages = []
+                replaceMessages([])
                 chatNotice = "此会话已被移除。"
             }
         case "messageError":
@@ -1013,6 +986,57 @@ public final class ChatSession: ObservableObject {
             }
             chatNotice = payload as? String ?? "服务器未能完成操作。"
         default: receiveSupplement(name, payload)
+        }
+    }
+
+    public func hasLoadedMessage(_ id: String) -> Bool { messageIndex.position(of: id) != nil }
+
+    private func replaceMessages(_ messages: [UniMessage]) {
+        messageIndex.reset(capacity: messages.count)
+        self.messages = messages.filter { messageIndex.append($0.id) }
+    }
+
+    private func receiveMessage(_ event: ChatWireEvent, currentUser: UniUser) {
+        switch event {
+        case .joined(let joined):
+            guard isOpening else { return }
+            guard creatingRoom ? joined.room.type == "group" : selection?.matches(joined.room) == true,
+                  joined.messages.allSatisfy({ $0.roomId == joined.room.id }) else {
+                disconnect(notice: "服务端返回的会话与当前选择不一致，请重新登录。")
+                return
+            }
+            deadline?.cancel()
+            room = joined.room
+            replaceMessages(joined.messages)
+            if uncertainSend {
+                chatNotice = "上次发送未得到确认，可在原会话使用原发送编号重试。"
+                uncertainSend = false
+            }
+            canLoadOlder = joined.messages.count >= 300
+            isOpening = false
+            creatingRoom = false
+            if let selection, selection.kind == .person {
+                recentIDs.insert(selection.serverID)
+                rebuildTargets(ownID: currentUser.id)
+            }
+        case .history(let history):
+            if let room, history.allSatisfy({ $0.roomId == room.id }) { replaceMessages(history) }
+        case .page(let page):
+            guard isLoadingOlder, page.roomId == room?.id else { return }
+            isLoadingOlder = false
+            paginationTimeout?.cancel()
+            canLoadOlder = page.hasMore
+            let eligible = page.messages.filter { $0.roomId == page.roomId }
+            let indices = messageIndex.prepend(eligible.map(\.id))
+            if !indices.isEmpty { messages = indices.map { eligible[$0] } + messages }
+        case .message(let message, let recalled):
+            guard message.roomId == room?.id else { return }
+            if let index = messageIndex.position(of: message.id) {
+                messages[index] = message
+            } else if !recalled, messageIndex.append(message.id) {
+                latestLiveMessageID = message.id
+                messages.append(message)
+            }
         }
     }
 
@@ -1241,7 +1265,7 @@ public final class ChatSession: ObservableObject {
         targets = []
         selection = nil
         room = nil
-        messages = []
+        replaceMessages([])
         latestLiveMessageID = nil
         chatNotice = nil
         if outgoing {

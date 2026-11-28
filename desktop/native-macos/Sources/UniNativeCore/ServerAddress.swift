@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ServerAddress: Equatable {
+public struct ServerAddress: Equatable, Sendable {
     public let url: URL
     public var origin: String { url.absoluteString }
 

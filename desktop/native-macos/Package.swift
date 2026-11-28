@@ -15,6 +15,8 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "UniNative", targets: ["UniNative"]),
+        .library(name: "UniCacheCore", targets: ["UniCacheCore"]),
+        .library(name: "UniMessageCore", targets: ["UniMessageCore"]),
         .library(name: "UniAudioCore", targets: ["UniAudioCore"]),
         .library(name: "UniCallNative", targets: ["UniCallNative"]),
         .library(name: "UniNativeEditor", targets: ["UniNativeEditor"]),
@@ -25,11 +27,13 @@ let package = Package(
         webRTC,
         .target(name: "UniAudioCore"),
         .target(name: "UniCallNative", dependencies: ["LiveKitWebRTC", "UniNativeCore"]),
-        .target(name: "UniNativeCore"),
+        .target(name: "UniMessageCore"),
+        .target(name: "UniCacheCore"),
+        .target(name: "UniNativeCore", dependencies: ["UniMessageCore"]),
         .target(name: "UniGlassEngine"),
         .target(name: "UniNativeEditor"),
         .target(name: "UniMotionEngine"),
-        .executableTarget(name: "UniNative", dependencies: ["UniNativeCore", "UniNativeEditor", "UniAudioCore", "UniCallNative", "UniGlassEngine", "UniMotionEngine"]),
-        .testTarget(name: "UniNativeCoreTests", dependencies: ["UniNativeCore", "UniNativeEditor", "UniAudioCore", "UniCallNative", "LiveKitWebRTC"])
+        .executableTarget(name: "UniNative", dependencies: ["UniNativeCore", "UniNativeEditor", "UniAudioCore", "UniCallNative", "UniGlassEngine", "UniMotionEngine", "UniCacheCore"]),
+        .testTarget(name: "UniNativeCoreTests", dependencies: ["UniNativeCore", "UniNativeEditor", "UniAudioCore", "UniCallNative", "LiveKitWebRTC", "UniMessageCore", "UniCacheCore"])
     ]
 )

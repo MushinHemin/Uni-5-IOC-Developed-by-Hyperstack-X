@@ -7,6 +7,7 @@ enum SocketPacket {
     case connected
     case closed
     case event(name: String, arguments: [Any])
+    case chat(ChatWireEvent)
     case acknowledgement(id: Int, arguments: [Any])
     case ignored
 }
@@ -107,6 +108,7 @@ final class UniSocket {
     private var reader: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     private var heartbeatMilliseconds: Int?
+    private let chatDecoder = ChatWireDecoder()
     private var ready = false
     private var stopped = false
     var onPacket: ((SocketPacket) -> Void)?
@@ -164,9 +166,14 @@ final class UniSocket {
                     guard let self, !stopped else { return }
                     if case .string(let frame) = message {
                         let packet: SocketPacket
-                        do { packet = try SocketWire.decode(frame) }
+                        do {
+                            if ChatWireEvent.handles(frame), let decoded = try? await chatDecoder.decode(frame) {
+                                packet = .chat(decoded)
+                            } else { packet = try SocketWire.decode(frame) }
+                        }
                         catch let error as WireError { throw error }
                         catch { throw WireError.malformed }
+                        guard !stopped, !Task.isCancelled else { return }
                         try await consume(packet)
                     }
                 }
@@ -216,7 +223,7 @@ final class UniSocket {
             if ready { setWatchdog(milliseconds: heartbeatMilliseconds) }
             try await socket.send(.string("3"))
         case .closed: throw WireError.closed
-        case .event, .acknowledgement:
+        case .event, .chat, .acknowledgement:
             if ready { onPacket?(packet) }
         case .ignored: break
         }

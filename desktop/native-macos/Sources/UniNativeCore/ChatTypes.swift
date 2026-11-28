@@ -11,7 +11,7 @@ public struct UniUser: Decodable, Identifiable, Equatable {
     public var name: String { displayName ?? username }
 }
 
-public struct UniRoom: Decodable, Identifiable {
+public struct UniRoom: Decodable, Identifiable, Sendable {
     public let id: String
     public let name: String
     public let type: String
@@ -21,7 +21,7 @@ public struct UniRoom: Decodable, Identifiable {
     public let targetUserId: String?
 }
 
-public struct UniMessage: Decodable, Identifiable {
+public struct UniMessage: Decodable, Identifiable, Sendable {
     public let id: String
     public let roomId: String
     public let userId: String
@@ -70,7 +70,7 @@ public struct UniMessage: Decodable, Identifiable {
     }
 }
 
-public struct UniReaction: Decodable, Identifiable {
+public struct UniReaction: Decodable, Identifiable, Sendable {
     public var id: String { reaction }
     public let reaction: String
     public let count: Int
