@@ -309,6 +309,32 @@ struct UniNativeCoreTests {
         #expect(ConnectionIssue.network(URLError(.cannotConnectToHost), phase: .upgrade).kind == .unreachable)
     }
 
+    @Test
+    func testLoginDiagnosticSeparatesLocalPortTunnelAndUpgrade() throws {
+        let local = try ServerAddress("http://127.0.0.1:3200")
+        let publicServer = try ServerAddress("https://uni.example")
+        let refused = ConnectionIssue.network(URLError(.cannotConnectToHost), phase: .upgrade)
+        let localIssue = ConnectionDiagnostics.contextualize(refused, at: local)
+        #expect(localIssue.kind == .localUnavailable)
+        #expect(localIssue.detail.contains("启动本机 Uni Express"))
+        #expect(ConnectionDiagnostics.contextualize(refused, at: publicServer).kind == .unreachable)
+
+        let upgrade = ConnectionIssue(.http, phase: .upgrade, code: "HTTP 404")
+        let offline = ConnectionIssue(.tunnel, phase: .http, code: "ERR_NGROK_3200")
+        let tunnel = ConnectionDiagnostics.HTTPResult(value: "HTTP 404", issue: offline)
+        #expect(ConnectionDiagnostics.refineUpgrade(upgrade, with: tunnel, at: publicServer) == offline)
+        #expect(!offline.permitsRetry)
+        #expect(offline.detail.contains("恢复原有隧道"))
+
+        let listening = ConnectionDiagnostics.HTTPResult(value: "Engine.IO 4 轮询可达", issue: nil)
+        let missingUpgrade = ConnectionDiagnostics.refineUpgrade(upgrade, with: listening, at: publicServer)
+        #expect(missingUpgrade.kind == .upgrade)
+        #expect(missingUpgrade.detail.contains("轮询已通过"))
+
+        let untrusted = ConnectionIssue.network(URLError(.serverCertificateUntrusted), phase: .upgrade)
+        #expect(ConnectionDiagnostics.refineUpgrade(untrusted, with: listening, at: publicServer) == untrusted)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_PROXY"] != nil))
     @MainActor
     func testRealTransportDropReauthenticatesAndRestoresRoom() async throws {

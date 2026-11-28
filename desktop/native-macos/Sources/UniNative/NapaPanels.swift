@@ -49,6 +49,9 @@ struct NapaPreferences: View {
     @NapaState private var timeMachine = ClassicUnlock()
     let address: String
     let defaultAddress: String
+    let activeAddress: String
+    let serverMode: NapaServerMode
+    let selectServer: (NapaServerMode) -> Void
     let saveAddress: (String) -> String
     let keychain: (Bool) -> String
     let switchAccount: () -> Void
@@ -122,6 +125,11 @@ struct NapaPreferences: View {
                 Toggle("应用在后台时发送系统通知", isOn: $desktopNotices)
             }
             NapaPanelSection("网络与状态") {
+                NapaServerSwitch(mode: serverMode, address: activeAddress, select: selectServer)
+                    .disabled(session.isSigningIn || session.isSending)
+                if session.user != nil {
+                    Text("切换服务会退出当前会话。").font(.system(size: 13)).foregroundStyle(style.secondary)
+                }
                 AuroraConnectionIndicator(session: session, open: openNetwork)
                 Button("高级网络诊断", action: openNetwork).buttonStyle(NapaButtonStyle(height: 32))
             }
@@ -141,18 +149,20 @@ struct NapaPreferences: View {
                 DisclosureGroup("自定义服务器", isExpanded: $advanced) {
                     VStack(alignment: .leading, spacing: 8) {
                         TextField("留空使用默认服务", text: $server).textFieldStyle(.plain).padding(10).napaField(radius: 14)
-                        Text("当前默认地址为 \(defaultAddress)。更改服务器会退出当前账号。")
+                        Text("当前模式的默认地址为 \(defaultAddress)。更改服务器会退出当前账号。")
                             .font(.system(size: 13)).foregroundStyle(style.secondary).textSelection(.enabled)
                         HStack {
                             Button("应用") { status = saveAddress(server) }.buttonStyle(NapaButtonStyle(fill: .selected, height: 32))
-                            Button("恢复默认") { server = ""; status = saveAddress("") }.buttonStyle(NapaButtonStyle(height: 32))
+                            Button("恢复当前模式默认") { server = ""; status = saveAddress("") }.buttonStyle(NapaButtonStyle(height: 32))
                         }
                     }
                     .padding(.top, 8)
+                    .disabled(session.isSigningIn || session.isSending)
                 }
             }
         }
         .onAppear { server = address; bio = session.user?.bio ?? "" }
+        .onChange(of: address) { _, newAddress in server = newAddress }
     }
 }
 

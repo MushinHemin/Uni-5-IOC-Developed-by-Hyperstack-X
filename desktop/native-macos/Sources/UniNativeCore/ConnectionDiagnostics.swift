@@ -2,7 +2,7 @@ import Foundation
 
 public struct ConnectionIssue: Equatable, Sendable {
     public enum Kind: String, Sendable {
-        case offline, dns, tls, unreachable, timeout, tunnel, http, upgrade, engineIO, socketIO, ended, oversized
+        case offline, dns, tls, unreachable, localUnavailable, timeout, tunnel, http, upgrade, engineIO, socketIO, ended, oversized
     }
 
     public enum Phase: String, Sendable {
@@ -10,6 +10,7 @@ public struct ConnectionIssue: Equatable, Sendable {
         case upgrade = "WebSocket Upgrade"
         case engine = "Engine.IO 4"
         case namespace = "Socket.IO 默认命名空间"
+        case authentication = "账号认证"
         case active = "实时连接"
     }
 
@@ -30,10 +31,23 @@ public struct ConnectionIssue: Equatable, Sendable {
         case .dns: message = "无法解析服务器域名。请检查服务器地址和 DNS。"
         case .tls: message = "TLS 握手或证书验证失败。请检查证书、服务器名称及系统时间。"
         case .unreachable: message = "无法建立网络连接。服务可能离线，请检查地址、端口和网络。"
-        case .timeout: message = "该阶段超时。请检查网络、隧道或反向代理。"
-        case .tunnel: message = "ngrok 入口可达，但隧道端点离线。请由部署方核实隧道。"
-        case .http: message = "服务器或代理拒绝了 HTTP 请求。请核对根地址、服务状态和代理配置。"
-        case .upgrade: message = "HTTP 探测未能确认 WebSocket 升级。请检查代理的 Upgrade 支持。"
+        case .localUnavailable: message = "本机端口没有接受连接。请启动本机 Uni Express 服务，或核对本机模式中的端口。"
+        case .timeout:
+            message = phase == .authentication
+                ? "实时握手已通过，服务器未及时确认账号操作。请稍后检查服务器日志或重试。"
+                : "该阶段超时。请检查服务是否在监听，以及代理或网络是否可达。"
+        case .tunnel:
+            message = code == "ERR_NGROK_8012"
+                ? "公网隧道在线，但转发目标不可达。请让部署方检查 Express 监听端口和隧道转发地址。"
+                : "ngrok 的公网入口已离线。请让部署方恢复原有隧道。如果这台 Mac 已运行 Uni 服务，可切换到本机服务。"
+        case .http:
+            message = code == "HTTP 404"
+                ? "此地址没有可用的 /socket.io/ 路由。请核对 Uni 服务地址及反向代理路径。"
+                : "HTTP 请求未通过。请核对 Uni 服务的访问权限和反向代理设置。"
+        case .upgrade:
+            message = code == "Engine.IO 轮询可达"
+                ? "Engine.IO 轮询已通过，WebSocket 升级失败。请让部署方检查代理的 Upgrade 和 Connection 转发。"
+                : "无法建立 WebSocket。请运行网络诊断，核查此地址的 /socket.io/ 和代理升级设置。"
         case .engineIO: message = "响应与 Engine.IO 4 握手不匹配。请核对服务及 /socket.io/ 路由。"
         case .socketIO: message = "Socket.IO 默认命名空间没有完成连接，请核对服务版本。"
         case .ended: message = "实时连接已中断。"
@@ -45,6 +59,7 @@ public struct ConnectionIssue: Equatable, Sendable {
     var permitsRetry: Bool {
         switch kind {
         case .tls, .engineIO, .socketIO, .oversized: false
+        case .tunnel: code != "ERR_NGROK_3200"
         case .http: code == "HTTP 429" || code?.hasPrefix("HTTP 5") == true
         default: true
         }
@@ -118,12 +133,27 @@ public enum ConnectionDiagnostics {
         async let remote = httpCheck(endpoint)
         let websocket = await UniSocket.probe(endpoint)
         let response = await remote
-        let issue = websocket.flatMap { issue in
-            issue.phase == .upgrade && issue.kind != .tls ? response.issue ?? issue : issue
-        }
+        let issue = websocket.map { refineUpgrade($0, with: response, at: endpoint) }
         return EndpointDiagnostic(http: response.value,
-                                  realtime: websocket.map { $0.detail } ?? "WebSocket Upgrade、Engine.IO 4 和 Socket.IO 握手通过",
+                                  realtime: issue?.detail ?? "WebSocket Upgrade、Engine.IO 4 和 Socket.IO 握手通过",
                                   issue: issue)
+    }
+
+    static func contextualize(_ issue: ConnectionIssue, at endpoint: ServerAddress) -> ConnectionIssue {
+        guard endpoint.isLoopback, issue.kind == .unreachable else { return issue }
+        return ConnectionIssue(.localUnavailable, phase: issue.phase, code: issue.code)
+    }
+
+    static func refineUpgrade(_ issue: ConnectionIssue, with result: HTTPResult, at endpoint: ServerAddress) -> ConnectionIssue {
+        guard issue.phase == .upgrade, issue.kind != .tls, issue.kind != .dns else { return issue }
+        if let diagnostic = result.issue {
+            if [.offline, .dns, .tls, .unreachable, .localUnavailable, .timeout].contains(diagnostic.kind),
+               issue.kind == .http {
+                return issue
+            }
+            return contextualize(diagnostic, at: endpoint)
+        }
+        return ConnectionIssue(.upgrade, phase: .upgrade, code: "Engine.IO 轮询可达")
     }
 
     static func httpCheck(_ endpoint: ServerAddress) async -> HTTPResult {
@@ -152,9 +182,11 @@ public enum ConnectionDiagnostics {
             let text = String(decoding: body, as: UTF8.self)
             let header = response.value(forHTTPHeaderField: "ngrok-error-code")
             let prefix = endpoint.url.scheme == "https" ? "HTTPS/TLS 验证通过 · " : "本机 HTTP · "
-            if text.contains("ERR_NGROK_3200") || header == "ERR_NGROK_3200" {
-                return HTTPResult(value: prefix + code + " · ERR_NGROK_3200",
-                                  issue: ConnectionIssue(.tunnel, phase: .http, code: "ERR_NGROK_3200"))
+            if let tunnelError = ["ERR_NGROK_3200", "ERR_NGROK_8012"].first(where: {
+                header == $0 || (response.statusCode >= 400 && text.contains($0))
+            }) {
+                return HTTPResult(value: prefix + code + " · " + tunnelError,
+                                  issue: ConnectionIssue(.tunnel, phase: .http, code: tunnelError))
             }
             guard response.statusCode == 200 else {
                 return HTTPResult(value: prefix + code, issue: ConnectionIssue(.http, phase: .http, code: code))
@@ -178,7 +210,7 @@ public enum ConnectionDiagnostics {
             return HTTPResult(value: prefix + code + " · 非 Engine.IO 握手",
                               issue: ConnectionIssue(.engineIO, phase: .http, code: code))
         } catch {
-            let issue = ConnectionIssue.network(error, phase: .http)
+            let issue = contextualize(ConnectionIssue.network(error, phase: .http), at: endpoint)
             return HTTPResult(value: issue.detail, issue: issue)
         }
     }

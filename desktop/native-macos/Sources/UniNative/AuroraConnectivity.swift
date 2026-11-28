@@ -42,6 +42,44 @@ final class MacConnectionWatch: ObservableObject {
     deinit { monitor.cancel() }
 }
 
+enum NapaServerMode: CaseIterable {
+    case publicService, local
+
+    var title: String {
+        switch self {
+        case .publicService: "公网服务"
+        case .local: "本机服务"
+        }
+    }
+}
+
+struct NapaServerSwitch: View {
+    @Environment(\.napa) private var style
+    let mode: NapaServerMode
+    let address: String
+    let select: (NapaServerMode) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ForEach(NapaServerMode.allCases, id: \.self) { option in
+                    Button { select(option) } label: {
+                        Text(option.title).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(NapaButtonStyle(fill: option == mode ? .selected : .regular, height: 30))
+                    .accessibilityAddTraits(option == mode ? .isSelected : [])
+                }
+            }
+            Text(address)
+                .foregroundStyle(style.secondary)
+                .font(.system(size: 12, design: .monospaced))
+                .lineLimit(2)
+                .textSelection(.enabled)
+                .accessibilityLabel("当前服务器 " + address)
+        }
+    }
+}
+
 struct AuroraConnectionIndicator: View {
     @Environment(\.napa) private var style
     @ObservedObject var session: ChatSession
@@ -101,13 +139,15 @@ struct AuroraNetworkPanel: View {
             }
             if let result {
                 NapaPanelSection("探测结果") {
-                    Text(result.http).textSelection(.enabled)
+                    if result.http != result.realtime {
+                        Text(result.http).textSelection(.enabled)
+                    }
                     Text(result.realtime).textSelection(.enabled)
-                    if let issue = result.issue { Text(issue.detail).foregroundStyle(style.danger) }
+                        .foregroundStyle(result.issue != nil ? style.danger : style.ink)
                 }
             }
             if let localError { Text(localError).foregroundStyle(style.danger) }
-            Text("诊断检查 HTTPS、Engine.IO 和 Socket.IO 握手。恢复连接后应用会重新验证同一账号，并读取原会话历史。")
+            Text("诊断检查 HTTP / HTTPS、WebSocket 升级和实时协议握手。恢复连接后应用会重新验证同一账号，并读取原会话历史。")
                 .font(.system(size: 13)).foregroundStyle(style.secondary)
         }
         .onDisappear { probe?.cancel() }

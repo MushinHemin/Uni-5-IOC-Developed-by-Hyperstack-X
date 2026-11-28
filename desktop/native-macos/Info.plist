@@ -9,10 +9,11 @@
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>Uni Native</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.6.0</string>
-  <key>CFBundleVersion</key><string>6</string>
+  <key>CFBundleShortVersionString</key><string>0.6.1</string>
+  <key>CFBundleVersion</key><string>7</string>
   <key>CFBundleIconFile</key><string>Uni.icns</string>
   <key>UniDefaultServer</key><string>https://renewed-slang-defraud.ngrok-free.dev</string>
+  <key>UniLocalServer</key><string>http://127.0.0.1:3200</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSMicrophoneUsageDescription</key><string>录制语音消息，或在你发起或接听 Uni Call 时传输通话语音。</string>
   <key>NSAppTransportSecurity</key>

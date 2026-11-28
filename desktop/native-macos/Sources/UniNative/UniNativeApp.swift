@@ -158,6 +158,8 @@ struct NapaWindow: View {
     @AppStorage("napa-sound") private var sound = false
     @AppStorage("aurora-system-notifications") private var desktopNotices = false
     @AppStorage("lastServer") private var customServer = ""
+    @AppStorage("lastLocalServer") private var lastLocalServer = ""
+    @AppStorage("lastPublicServer") private var lastPublicServer = ""
     @AppStorage("lastAccount") private var account = ""
     @AppStorage("napa-remember") private var remember = false
     @NapaState private var password = ""
@@ -177,8 +179,14 @@ struct NapaWindow: View {
     #endif
 
     private static let defaultAddress = Bundle.main.object(forInfoDictionaryKey: "UniDefaultServer") as? String ?? ""
+    private static let defaultLocalAddress = Bundle.main.object(forInfoDictionaryKey: "UniLocalServer") as? String ?? ""
     private var cacheScope: String? { UniNativeApp.resourceScope(for: session) }
     private var resolvedServer: String { customServer.isEmpty ? Self.defaultAddress : customServer }
+    private var serverMode: NapaServerMode {
+        (try? ServerAddress(resolvedServer))?.isLoopback == true ? .local : .publicService
+    }
+    private var defaultForMode: String { serverMode == .local ? Self.defaultLocalAddress : Self.defaultAddress }
+
     private var appearance: Binding<AuroraAppearance> {
         Binding(get: { AuroraAppearance.decode(opticalPreferences) }, set: {
             if let value = try? JSONEncoder().encode($0) { opticalPreferences = value }
@@ -364,8 +372,9 @@ struct NapaWindow: View {
             switch page {
             case .auth:
                 NapaLogin(account: $account, password: $password, nickname: $nickname, registration: $registration,
-                          isBusy: session.isSigningIn, notice: status ?? session.signInNotice, session: session,
-                          onSubmit: submit, actions: actions)
+                          isBusy: session.isSigningIn, notice: status ?? session.signInNotice,
+                          serverMode: serverMode, serverAddress: resolvedServer, selectServer: selectServer,
+                          session: session, onSubmit: submit, actions: actions)
             case .home:
                 NapaHome(session: session, actions: actions, size: stage)
             case .lobby:
@@ -460,7 +469,8 @@ struct NapaWindow: View {
                 NapaPreferences(session: session, theme: $theme, glass: $glass, reduceTransparency: $reduceTransparency,
                                 reduceMotion: $reduceMotion, sound: $sound, desktopNotices: $desktopNotices, remember: $remember,
                                 classic: $classic,
-                                address: customServer, defaultAddress: Self.defaultAddress, saveAddress: saveAddress,
+                                address: customServer, defaultAddress: defaultForMode, activeAddress: resolvedServer,
+                                serverMode: serverMode, selectServer: selectServer, saveAddress: saveAddress,
                                 keychain: useKeychain, switchAccount: switchAccount, openProfile: actions.profile, openNetwork: { show(.network) },
                                 openAppearance: { show(.appearance) }, openPerformance: { show(.performance) })
             case .notices:
@@ -497,12 +507,32 @@ struct NapaWindow: View {
         }
     }
 
+    private func selectServer(_ mode: NapaServerMode) {
+        guard mode != serverMode else { return }
+        let saved = mode == .local ? lastLocalServer : lastPublicServer
+        let fallback = mode == .local ? Self.defaultLocalAddress : Self.defaultAddress
+        if let parsed = try? ServerAddress(saved), parsed.isLoopback == (mode == .local) {
+            _ = saveAddress(parsed.origin)
+        } else {
+            _ = saveAddress(fallback)
+        }
+    }
+
     private func saveAddress(_ input: String) -> String {
+        guard !session.isSigningIn, !session.isSending else { return "请等待当前操作完成后切换服务。" }
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            customServer = value.isEmpty ? "" : try ServerAddress(value).origin
+            let next = try ServerAddress(value.isEmpty ? defaultForMode : value)
+            guard next.origin != resolvedServer else { return "当前服务器已应用。" }
+            if serverMode == .local { lastLocalServer = resolvedServer }
+            else { lastPublicServer = resolvedServer }
+            if next.isLoopback { lastLocalServer = next.origin }
+            else { lastPublicServer = next.origin }
             session.logOut()
-            return "已保存服务器设置。"
+            password = ""
+            status = nil
+            customServer = next.origin == Self.defaultAddress ? "" : next.origin
+            return "已切换服务器，请重新登录。"
         } catch {
             return error.localizedDescription
         }

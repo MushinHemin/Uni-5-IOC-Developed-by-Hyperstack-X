@@ -103,6 +103,7 @@ public final class ChatSession: ObservableObject {
     private var uploadTask: Task<Void, Never>?
     private var latencyLoop: Task<Void, Never>?
     private var signIn: SignIn?
+    private var registrationSubmitted = false
     private var recovery: Recovery?
     private var restoreTarget: ChatTarget?
     private var retryTask: Task<Void, Never>?
@@ -200,10 +201,15 @@ public final class ChatSession: ObservableObject {
         endpoint = server
         if sleeping || (!networkAvailable && !server.isLoopback) {
             connectionStatus = sleeping ? .sleeping : .waitingForNetwork
-            if login.nickname != nil { signInNotice = "网络恢复后请手动提交注册。" }
+            let issue = ConnectionIssue(.offline, phase: .upgrade)
+            connectionIssue = sleeping ? nil : issue
+            signInNotice = sleeping ? "Mac 唤醒后可继续连接。" : issue.detail
+            if login.nickname != nil { signInNotice = signInNotice.map { $0 + "注册尚未提交，请稍后手动重试。" } }
             return
         }
         signIn = login
+        registrationSubmitted = false
+        connectionIssue = nil
         signInNotice = nil
         isSigningIn = true
         connectionStatus = .connecting(.upgrade)
@@ -219,24 +225,30 @@ public final class ChatSession: ObservableObject {
         transport = socket
         socket.start()
         setDeadline(seconds: 18) {
-            $0.failed(ConnectionIssue(.timeout, phase: .namespace, code: "认证未获确认"))
+            $0.failed(ConnectionIssue(.timeout, phase: .authentication))
         }
     }
 
-    private func failed(_ issue: ConnectionIssue) {
+    private func failed(_ failure: ConnectionIssue) {
         rememberRoom()
         let registering = signIn?.nickname != nil
-        disconnect(notice: registering ? "注册结果未确认。请先用该账号试登录，再决定是否重新注册。" : issue.detail,
-                   preservingRecovery: !registering)
+        let registrationNotice: String? = registering
+            ? (registrationSubmitted ? "注册结果未确认。请先用该账号试登录。" : "注册尚未提交，服务恢复后可重试。")
+            : nil
+        let issue = endpoint.map { ConnectionDiagnostics.contextualize(failure, at: $0) } ?? failure
+        let notice = [issue.detail, registrationNotice].compactMap { $0 }.joined(separator: " ")
+        disconnect(notice: notice, preservingRecovery: !registering)
         connectionIssue = issue
-        if issue.phase == .upgrade && issue.kind != .tls && issue.kind != .dns, let endpoint {
+        if issue.phase == .upgrade && [.http, .timeout, .upgrade, .ended].contains(issue.kind), let endpoint {
             let expected = connectionGeneration
             diagnosisTask = Task { [weak self] in
                 let diagnosis = await ConnectionDiagnostics.httpCheck(endpoint)
                 guard let self, !Task.isCancelled, expected == connectionGeneration else { return }
-                let refined = diagnosis.issue ?? issue
+                let refined = ConnectionDiagnostics.refineUpgrade(issue, with: diagnosis, at: endpoint)
                 connectionIssue = refined
-                if !registering { signInNotice = refined.detail }
+                if let current = signInNotice, current.hasPrefix(issue.detail) {
+                    signInNotice = refined.detail + String(current.dropFirst(issue.detail.count))
+                }
                 scheduleRetry(for: refined)
             }
         } else {
@@ -303,8 +315,10 @@ public final class ChatSession: ObservableObject {
     private func suspendNetwork(sleep: Bool) {
         rememberRoom()
         let registering = signIn?.nickname != nil
-        disconnect(notice: registering ? "注册结果未确认。请在网络恢复后先尝试登录。" : nil,
-                   preservingRecovery: !registering)
+        let notice = registering
+            ? (registrationSubmitted ? "注册结果未确认。请在网络恢复后先尝试登录。" : "注册尚未提交，请在网络恢复后手动重试。")
+            : nil
+        disconnect(notice: notice, preservingRecovery: !registering)
         connectionStatus = recovery == nil ? .stopped : (sleep ? .sleeping : .waitingForNetwork)
     }
 
@@ -814,7 +828,11 @@ public final class ChatSession: ObservableObject {
         case .connected:
             if let signIn {
                 var payload = ["account": signIn.account, "password": signIn.password]
-                if let nickname = signIn.nickname { payload["username"] = nickname }
+                if let nickname = signIn.nickname {
+                    payload["username"] = nickname
+                    registrationSubmitted = true
+                }
+                connectionStatus = .connecting(.authentication)
                 transport?.send(signIn.nickname == nil ? "login" : "register", payload: payload)
             }
         case .chat(let event):
@@ -1222,6 +1240,7 @@ public final class ChatSession: ObservableObject {
         }
         if !preservingRecovery { clearConversationDrafts() }
         signIn = nil
+        registrationSubmitted = false
         isSigningIn = false
         isOpening = false
         user = nil

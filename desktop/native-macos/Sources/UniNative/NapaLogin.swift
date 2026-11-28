@@ -10,6 +10,9 @@ struct NapaLogin: View {
     @Binding var registration: Bool
     let isBusy: Bool
     let notice: String?
+    let serverMode: NapaServerMode
+    let serverAddress: String
+    let selectServer: (NapaServerMode) -> Void
     @ObservedObject var session: ChatSession
     let onSubmit: () -> Void
     let actions: NapaActions
@@ -76,6 +79,9 @@ struct NapaLogin: View {
                 .accessibilityLabel(registration ? "注册并登录" : "登录")
             }
             .disabled(isBusy)
+            NapaServerSwitch(mode: serverMode, address: serverAddress, select: selectServer)
+                .disabled(isBusy)
+                .padding(.top, 12)
             if let notice {
                 Text(notice).font(.system(size: 13)).foregroundStyle(style.danger)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 11)
