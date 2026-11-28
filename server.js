@@ -10,19 +10,23 @@ sharp.concurrency(1);
 const { DatabaseSync } = require('node:sqlite');
 const { createUniCall } = require('./lib/uni-call');
 
+const LOCAL_DATA_DIR = process.env.UNI_LOCAL_DATA_DIR ? path.resolve(process.env.UNI_LOCAL_DATA_DIR) : null;
+const DATA_DIR = LOCAL_DATA_DIR || __dirname;
 loadDotEnv();
 
 const app = express();
 const server = http.createServer(app);
-const APP_PORT = process.env.PORT || 3000;
+const APP_PORT = LOCAL_DATA_DIR ? 3200 : process.env.PORT || 3000;
 const DEFAULT_ALLOWED_ORIGINS = Array.from(new Set([
   'http://localhost:3200',
   'http://127.0.0.1:3200',
   `http://localhost:${APP_PORT}`,
   `http://127.0.0.1:${APP_PORT}`
 ]));
-const ALLOWED_ORIGINS = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
+const ALLOWED_ORIGINS = LOCAL_DATA_DIR ? DEFAULT_ALLOWED_ORIGINS : parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
 const io = new Server(server, {
+  ...(LOCAL_DATA_DIR ? { allowRequest: (req, done) => done(null,
+    !req.headers.origin || ALLOWED_ORIGINS.includes(req.headers.origin)) } : {}),
   cors: {
     origin(origin, callback) {
       if (!origin || ALLOWED_ORIGINS.includes(origin)) {
@@ -35,12 +39,12 @@ const io = new Server(server, {
 });
 app.use(express.json({ limit: '1mb', inflate: false }));
 
-const DATA_FILE = path.join(__dirname, 'chat-history.json');
-const USERS_FILE = path.join(__dirname, 'users.json');
-const DB_FILE = path.join(__dirname, 'beluga-chat.sqlite');
+const DATA_FILE = path.join(DATA_DIR, 'chat-history.json');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const DB_FILE = path.join(DATA_DIR, 'beluga-chat.sqlite');
 const PACKAGE_VERSION = require('./package.json').version;
 const SERVER_STARTED_AT = new Date().toISOString();
-const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const AVATAR_UPLOAD_DIR = path.join(UPLOADS_DIR, 'avatars');
 const BANNER_UPLOAD_DIR = path.join(UPLOADS_DIR, 'banners');
 const STICKER_UPLOAD_DIR = path.join(UPLOADS_DIR, 'stickers');
@@ -126,7 +130,7 @@ let notificationsReady = false;
 warnIfDefaultAdminPassword();
 
 function loadDotEnv() {
-  const envPath = path.join(__dirname, '.env');
+  const envPath = path.join(DATA_DIR, '.env');
   if (!fs.existsSync(envPath)) return;
 
   const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
@@ -251,7 +255,7 @@ function importLegacyOnce(key, table, file, normalize, save) {
 }
 
 function loadHistory() {
-  importLegacyOnce('legacy-messages-v1', 'messages', DATA_FILE, normalizeMessage, upsertMessage);
+  if (!LOCAL_DATA_DIR) importLegacyOnce('legacy-messages-v1', 'messages', DATA_FILE, normalizeMessage, upsertMessage);
   return db.prepare('SELECT * FROM (SELECT * FROM messages ORDER BY created_at DESC,id DESC LIMIT ?) ORDER BY created_at,id')
     .all(MAX_HISTORY_MESSAGES).map(rowToMessage).filter(Boolean);
 }
@@ -260,7 +264,7 @@ let saveQueue = Promise.resolve();
 let userSaveQueue = Promise.resolve();
 
 function loadUsers() {
-  importLegacyOnce('legacy-users-v1', 'users', USERS_FILE, normalizeUser, upsertUser);
+  if (!LOCAL_DATA_DIR) importLegacyOnce('legacy-users-v1', 'users', USERS_FILE, normalizeUser, upsertUser);
   return db.prepare('SELECT * FROM users ORDER BY created_at').all().map(rowToUser).filter(Boolean);
 }
 
@@ -269,14 +273,6 @@ function loadRooms() {
   return rows.map(rowToRoom).filter(Boolean);
 }
 
-
-function saveUsers() {
-  try {
-    users.forEach(upsertUser);
-  } catch (error) {
-    console.error('保存用户数据失败:', error.message);
-  }
-}
 
 function cleanText(value, maxLength = MAX_MESSAGE_LENGTH) {
   if (typeof value !== 'string') return '';
@@ -2023,7 +2019,7 @@ function buildMaintenanceStatus() {
 }
 
 function quarantinePath(image) {
-  return path.join(__dirname, 'image-quarantine', path.basename(postImageFilePath(image.url)));
+  return path.join(DATA_DIR, 'image-quarantine', path.basename(postImageFilePath(image.url)));
 }
 
 function recoverQuarantinedPostImages(restoreAll = false) {
@@ -2339,7 +2335,7 @@ function banUser(user, reason = '') {
   user.isBanned = true;
   user.bannedAt = new Date().toISOString();
   user.bannedReason = cleanAdminNote(reason) || '违反社区规则';
-  saveUsers();
+  upsertUser(user);
   uniCall.revoke(user.id);
   createNotification({
     userId: user.id,
@@ -2512,7 +2508,7 @@ function applyDisplayName(user, newDisplayName, { approvedBy = '', approvalStatu
   user.displayName = newDisplayName;
   if (!isUploadedAvatar(user.avatar)) user.avatar = makeAvatar(newDisplayName);
   insertRenameHistory({ userId: user.id, oldDisplayName, newDisplayName, approvedBy, approvalStatus });
-  saveUsers();
+  upsertUser(user);
   socketsForUser(user.id).forEach((connectedSocket) => {
     connectedSocket.user = user;
     onlineUsers.set(connectedSocket.id, user);
@@ -3336,7 +3332,7 @@ function getClientIp(socket) {
 function recordLogin(socket, user) {
   user.lastIp = getClientIp(socket);
   user.lastLoginAt = new Date().toISOString();
-  saveUsers();
+  upsertUser(user);
 }
 
 function currentSocketUser(socket) {
@@ -3405,7 +3401,7 @@ function syncUserAvatar(user, avatar) {
   messages = messages.map((message) => (
     message.userId === user.id ? { ...message, avatar: user.avatar } : message
   ));
-  saveUsers();
+  upsertUser(user);
   try {
     db.prepare('UPDATE messages SET avatar = ? WHERE user_id = ?').run(user.avatar, user.id);
     db.prepare('UPDATE posts SET avatar = ? WHERE user_id = ?').run(user.avatar, user.id);
@@ -3496,7 +3492,7 @@ function syncUserProfile(user, changes = {}) {
   if (Object.prototype.hasOwnProperty.call(changes, 'profileBanner')) {
     user.profileBanner = cleanProfileBanner(changes.profileBanner);
   }
-  saveUsers();
+  upsertUser(user);
   socketsForUser(user.id).forEach((connectedSocket) => {
     connectedSocket.user = user;
     onlineUsers.set(connectedSocket.id, user);
@@ -4077,11 +4073,23 @@ app.post('/api/media', (req,res) => {
   });
 });
 
-initDatabase();
+if (LOCAL_DATA_DIR) {
+  const existing = fs.lstatSync(DB_FILE);
+  if (!existing.isFile() || existing.size === 0) throw new Error('An existing non-empty Uni database is required');
+  db = new DatabaseSync(DB_FILE);
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+  // Opening an existing local service must never execute migrations or seed data.
+  for (const table of ['users', 'rooms', 'messages', 'posts', 'data_migrations']) {
+    db.prepare('SELECT 1 FROM ' + table + ' LIMIT 1').get();
+  }
+  app.get('/api/local-status', (req, res) => res.json({ service: 'uni-express', version: PACKAGE_VERSION, pid: process.pid }));
+} else {
+  initDatabase();
+}
 let users = loadUsers();
 let messages = loadHistory();
 notificationsReady = true;
-ensureAdminUser();
+if (!LOCAL_DATA_DIR) ensureAdminUser();
 let rooms = loadRooms();
 const onlineUsers = new Map();
 const typingTimers = new Map();
@@ -4390,8 +4398,8 @@ io.on('connection', (socket) => {
       isStickerCreator: false,
       stickerCreatorStatus: ''
     };
-    users.push(user);
     recordLogin(socket, user);
+    users.push(user);
     bindUser(socket, user);
     const apiToken = createApiToken(socket, user);
     socket.emit('authSuccess', { user: publicUser(user), apiToken, features: { uniCall: true } });
@@ -4495,7 +4503,7 @@ io.on('connection', (socket) => {
       VALUES (?, ?, ?, ?, 'pending', ?)
     `).run(id, socket.user.id, reason, portfolioNote, new Date().toISOString());
     socket.user.stickerCreatorStatus = 'pending';
-    saveUsers();
+    upsertUser(socket.user);
     socket.emit('sticker notice', '创作者申请已提交');
     socket.emit('stickers', listStickersForUser(socket.user.id));
     broadcastAdminDashboards();
@@ -5477,7 +5485,7 @@ io.on('connection', (socket) => {
     `).run(decision, socket.user.id, note, reviewedAt, requestId);
     user.isStickerCreator = decision === 'approved';
     user.stickerCreatorStatus = decision;
-    saveUsers();
+    upsertUser(user);
     createAnnouncement({
       type: 'admin',
       title: decision === 'approved' ? '表情包创作者申请已通过' : '表情包创作者申请未通过',
@@ -5714,6 +5722,9 @@ function clearTyping(socket) {
   }
 }
 
-server.listen(APP_PORT, () => {
-  console.log(`Uni 5 已启动 -> 端口 ${APP_PORT}`);
-});
+function reportListening() {
+  const address = server.address();
+  console.log(`Uni 5 已启动 -> ${address.address}:${address.port}`);
+}
+if (LOCAL_DATA_DIR) server.listen(APP_PORT, '127.0.0.1', reportListening);
+else server.listen(APP_PORT, reportListening);
