@@ -10,14 +10,35 @@
   const contrast = matchMedia('(prefers-contrast:more), (forced-colors:active)');
   const small = matchMedia('(max-width:820px)');
   const source = '/assets/backgrounds/sonoma.jpg';
-  let image, samplePixels, renderer, frame = 0, timer = 0, stopped = false, pending = false;
+  let image, imageRequested = false, samplePixels, renderer, frame = 0, timer = 0, stopped = false, pending = false;
   const stats = { draws:0, batches:0, state:'loading', maxPixels:0, lastBatchMs:0 };
-  const surfaces = cards.map(el => {
-    const canvas = document.createElement('canvas');
-    canvas.className = 'crystal-sample';canvas.setAttribute('aria-hidden','true');
-    el.prepend(canvas);
-    return {el,canvas,ctx:canvas.getContext('2d'),visible:false};
-  });
+  const surfaces = cards.map(el => ({el,canvas:null,ctx:null,visible:false}));
+
+  function prepareImage(){
+    if(imageRequested)return;
+    imageRequested=true;
+    const img=new Image();
+    img.onload=()=>{image=img;schedule();};
+    img.onerror=()=>fallback('image-unavailable');
+    img.src=source;
+  }
+
+  function prepareSamplePixels(){
+    const thumbnail=document.createElement('canvas');thumbnail.width=thumbnail.height=64;
+    const ctx=thumbnail.getContext('2d',{willReadFrequently:true});
+    // One 16KB readback for text contrast, once there is a visible home card.
+    ctx.drawImage(image,0,0,64,64);
+    samplePixels=ctx.getImageData(0,0,64,64).data;
+  }
+
+  function prepareSurface(surface){
+    if(surface.canvas)return;
+    const canvas=document.createElement('canvas');
+    canvas.className='crystal-sample';canvas.setAttribute('aria-hidden','true');
+    surface.ctx=canvas.getContext('2d');
+    surface.canvas=canvas;
+    surface.el.prepend(canvas);
+  }
   const vertex = `attribute vec2 position;varying vec2 uv;
     void main(){uv=vec2(position.x*.5+.5,.5-position.y*.5);gl_Position=vec4(position,0.,1.);}`;
   const fragment = `precision highp float;
@@ -194,15 +215,20 @@
       band:m.band,straightPeak:m.strength,cornerPeak:m.cornerStrength,redBluePeak:m.dispersion,relief:m.relief};
   }
   function render(){
-    frame=0;pending=false;if(stopped||document.hidden||!image||!document.body.classList.contains('view-home'))return;
+    frame=0;pending=false;if(stopped||document.hidden||!document.body.classList.contains('view-home'))return;
     if(contrast.matches||root.dataset.transparency==='reduced'||root.dataset.crystalMode==='off'||navigator.connection?.saveData||navigator.deviceMemory<4){fallback('simplified');return;}
-    if(stats.state==='context-lost'||stats.state==='unavailable')return;
+    if(['context-lost','unavailable','image-unavailable'].includes(stats.state))return;
+    const visibleSurfaces=surfaces.filter(s=>s.visible&&!s.el.closest('[hidden]'));
+    if(!visibleSurfaces.length)return;
+    if(!image){prepareImage();return;}
     const mapping=wallpaperMapping();if(!mapping){fallback('unsupported-wallpaper');return;}
     try{
       renderer ||= makeRenderer();
+      if(!samplePixels)prepareSamplePixels();
+      visibleSurfaces.forEach(prepareSurface);
       const start=performance.now(),dark=root.dataset.theme==='dark';
       // Batch all layout reads before writes. No layout reads in a motion loop.
-      const measurements=surfaces.map(s=>measure(s,mapping,dark)).filter(Boolean);
+      const measurements=visibleSurfaces.map(s=>measure(s,mapping,dark)).filter(Boolean);
       for(const m of measurements){draw(m,mapping,dark);if(stats.state==='context-lost')return;}
       stats.batches++;stats.lastBatchMs=+(performance.now()-start).toFixed(2);stats.state='ready';
     }catch{fallback('unavailable');}
@@ -233,17 +259,8 @@
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule();});
   contrast.addEventListener('change',schedule);small.addEventListener('change',schedule);
   document.fonts?.ready.then(schedule);
-  const img=new Image();
-  img.onload=()=>{
-    image=img;
-    const thumbnail=document.createElement('canvas');thumbnail.width=thumbnail.height=64;
-    const ctx=thumbnail.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,64,64);
-    // One 16KB readback at image load, for conservative text-color selection only.
-    samplePixels=ctx.getImageData(0,0,64,64).data;schedule();
-  };
-  img.onerror=()=>fallback('image-unavailable');img.src=source;
   // Read-only diagnostics; no business/session state is exposed or owned here.
-  window.NapaCrystal={status:()=>({...stats,pending,canvases:surfaces.length,scope:'known-sonoma-wallpaper/home-cards',
+  window.NapaCrystal={status:()=>({...stats,pending,canvases:surfaces.filter(s=>s.canvas).length,scope:'known-sonoma-wallpaper/home-cards',
     renderPath:stats.state==='ready'?'webgl1-to-2d':'css-fallback',profile:root.dataset.crystalProfile==='debug'?'debug':'natural',
     texture:renderer?[...renderer.textureSize]:null,
     cards:surfaces.filter(s=>s.renderInfo).map(s=>({...s.renderInfo}))}),refresh:schedule};
