@@ -228,15 +228,19 @@ public final class GlassRenderer {
         // bitmap layout before handing it to Metal, regardless of the source's profile.
         let rowBytes = image.width * 4
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        guard let color = CGColorSpace(name: CGColorSpace.sRGB),
-              let bitmap = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-                                     bytesPerRow: rowBytes, space: color, bitmapInfo: bitmapInfo) else {
-            throw CocoaError(.fileReadUnknown)
+        guard let color = CGColorSpace(name: CGColorSpace.sRGB) else { throw CocoaError(.fileReadCorruptFile) }
+        // Core Graphics writes directly into the one Sendable CPU buffer handed to the renderer.
+        // The bitmap context never escapes the lifetime of this mutable storage.
+        var pixels = Data(count: rowBytes * image.height)
+        let copied = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let address = raw.baseAddress,
+                  let bitmap = CGContext(data: address, width: image.width, height: image.height, bitsPerComponent: 8,
+                                         bytesPerRow: rowBytes, space: color, bitmapInfo: bitmapInfo) else { return false }
+            bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
         }
-        bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        guard let pixels = bitmap.data else { throw CocoaError(.fileReadCorruptFile) }
-        return Resources(device: device, queue: queue, pipeline: pipeline,
-                         pixels: Data(bytes: pixels, count: rowBytes * image.height),
+        guard copied else { throw CocoaError(.fileReadCorruptFile) }
+        return Resources(device: device, queue: queue, pipeline: pipeline, pixels: pixels,
                          width: image.width, height: image.height)
     }
 
