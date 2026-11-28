@@ -49,17 +49,17 @@ if [[ "$(lipo -archs "$rtc_binary")" != arm64 ]]; then
 fi
 install -m 644 "$web_rtc/LICENSE" "$resources/LiveKitWebRTC-LICENSE.txt"
 identity="${UNI_CODESIGN_IDENTITY:--}"
-signing_options=()
-if [[ "$identity" != "-" ]]; then signing_options=(--options runtime); fi
+signing_options=(--force --sign "$identity")
+if [[ "$identity" != "-" ]]; then signing_options+=(--options runtime); fi
 # The ad-hoc build is for local validation. Hardened library validation needs
 # matched Team IDs for a non-system framework. The shipping identity signs both.
-codesign --force --sign "$identity" "${signing_options[@]}" "$framework" >&2
+codesign "${signing_options[@]}" "$framework" >&2
 install_name_tool -change '@rpath/LiveKitWebRTC.framework/LiveKitWebRTC' \
   '@loader_path/../Frameworks/LiveKitWebRTC.framework/LiveKitWebRTC' "$bundle/Contents/MacOS/UniNative"
 install -m 644 "$project/Info.plist" "$bundle/Contents/Info.plist"
 plutil -lint "$bundle/Contents/Info.plist" >&2
 [[ "$(lipo -archs "$bundle/Contents/MacOS/UniNative")" == arm64 ]]
-codesign --force --sign "$identity" "${signing_options[@]}" --entitlements "$project/UniNative.entitlements" "$bundle" >&2
+codesign "${signing_options[@]}" --entitlements "$project/UniNative.entitlements" "$bundle" >&2
 codesign --verify --deep --strict --verbose=2 "$bundle" >&2
 mv -n "$bundle" "$app"
 [[ ! -e "$bundle" ]]
