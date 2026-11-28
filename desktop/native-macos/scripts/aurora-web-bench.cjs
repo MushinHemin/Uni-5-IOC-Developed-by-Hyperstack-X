@@ -92,6 +92,7 @@ async function main() {
       }));
       fs.writeFileSync(entry, "const {app} = require('electron');\n" +
                         'app.setName("Uni Electron Benchmark");\n' +
+                        'app.commandLine.appendSwitch("force-device-scale-factor", "2");\n' +
                         'app.setPath("userData",' + JSON.stringify(profile) + ');\n' +
                         'require(' + JSON.stringify(path.join(project,'src/main.cjs')) + ');\n');
       app = await _electron.launch({ executablePath: process.env.UNI_ELECTRON_EXECUTABLE, args: [entry], timeout: 20000 });
@@ -137,12 +138,15 @@ async function main() {
       if (i === 0) await page.screenshot({ path: path.join(output, 'private.png') });
       const draft = 'Aurora controlled ' + mode + ' ' + (i + 1);
       await page.locator('#input').fill(draft);
+      const sentAt = performance.now();
       await page.locator('#input').press('Enter');
       await page.waitForFunction(text => Array.from(document.querySelectorAll("#messages .content")).some(el => el.textContent === text), draft);
-
+      stats.runs[i].echoMs = performance.now() - sentAt;
     }
-    await page.click('#chatHomeOpen');
     const warm = performance.now();
+    await page.click('#chatHomeOpen');
+    await page.waitForFunction(() => state.view === 'lobby' || state.view === 'home');
+    if (await page.evaluate(() => state.view === 'lobby')) await page.click('#lobbyHomeOpen');
     await page.waitForFunction(() => state.view === 'home' && !document.body.classList.contains('is-page-transitioning'));
     stats.warmReturnHomeMs = performance.now() - warm;
     stats.completed = true;
