@@ -3,6 +3,7 @@
 import argparse
 import csv
 import os
+import signal
 from pathlib import Path
 import subprocess
 import time
@@ -11,10 +12,21 @@ parser = argparse.ArgumentParser()
 parser.add_argument("app", type=Path)
 parser.add_argument("endpoint")
 parser.add_argument("output", type=Path)
-parser.add_argument("--seconds", type=int, default=1800)
+parser.add_argument("--seconds", type=int, required=True)
 args = parser.parse_args()
-if not args.endpoint.startswith("http://127.0.0.1:") or args.seconds < 30:
-    parser.error("Use a numeric loopback fixture and at least 30 seconds")
+from urllib.parse import urlparse
+
+endpoint = urlparse(args.endpoint)
+if (endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1" or not endpoint.port or
+        endpoint.username or endpoint.password or endpoint.path not in ("", "/") or endpoint.query or endpoint.fragment or
+        not 30 <= args.seconds <= 28800):
+    parser.error("Use the numeric loopback fixture and an explicit duration of 30–28800 seconds")
+
+def abort(signum, frame):
+    raise SystemExit(128 + signum)
+
+signal.signal(signal.SIGINT, abort)
+signal.signal(signal.SIGTERM, abort)
 args.output.mkdir(parents=True, exist_ok=False)
 executable = args.app.resolve() / "Contents/MacOS/UniNative"
 env = os.environ.copy()
@@ -29,6 +41,9 @@ with (args.output / "events.jsonl").open("w") as events, (args.output / "stderr.
             writer = csv.writer(stream)
             writer.writerow(["elapsed_s", "pid", "rss_kib", "cpu_pct"])
             while process.poll() is None:
+                if time.monotonic() - start > args.seconds + 50:
+                    (args.output / "exit.txt").write_text("deadline\n")
+                    raise SystemExit(124)
                 stat = subprocess.run(["/bin/ps", "-p", str(process.pid), "-o", "rss=,%cpu="],
                                       capture_output=True, text=True, check=False).stdout.split()
                 if len(stat) == 2:
@@ -39,7 +54,11 @@ with (args.output / "events.jsonl").open("w") as events, (args.output / "stderr.
         (args.output / "exit.txt").write_text(f"{code}\n")
         raise SystemExit(code)
     finally:
-        if process.poll() is None:
-            process.terminate()
-        if awake.poll() is None:
-            awake.terminate()
+        for child in (process, awake):
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=4)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
