@@ -353,7 +353,13 @@ struct NapaWindow: View {
         .foregroundStyle(style.ink)
         .animation(style.motion.callResponse, value: call.presentation != nil)
         .preferredColorScheme(classic ? .light : chosenTheme.scheme)
-        .onChange(of: session.user?.id) { _, next in navigate(next == nil ? .auth : .home) }
+        .onChange(of: session.user?.id) { _, next in
+            if next != nil {
+                registration = false
+                nickname = ""
+            }
+            navigate(next == nil ? .auth : .home)
+        }
         .onChange(of: session.room?.id) { old, next in
             if next != nil { navigate(.chat) }
             else if old != nil && page == .chat { navigate(session.user == nil ? .auth : .lobby) }
@@ -444,6 +450,7 @@ struct NapaWindow: View {
             account = ""
             password = ""
             nickname = ""
+            registration = false
             status = nil
         }
     }
