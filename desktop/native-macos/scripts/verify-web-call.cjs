@@ -55,7 +55,10 @@ async function main() {
       await page.locator('#privateCallOpen').click();
     }
     await phase('connected');
-    const metrics = await (await page.waitForFunction(async () => {
+    let metrics;
+    const expires = Date.now() + 10_000;
+    while (!metrics && Date.now() < expires) {
+      metrics = await page.evaluate(async () => {
       const pc = window.__resonancePeers.at(-1);
       const stats = await pc.getStats();
       const inbound = [...stats.values()].find(row => row.type === 'inbound-rtp' && row.kind === 'audio');
@@ -66,11 +69,21 @@ async function main() {
                  audioEnergy: inbound.totalAudioEnergy, codec };
       }
       return false;
-    })).jsonValue();
+      });
+      if (!metrics) await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.ok(metrics, 'Web did not observe non-silent bidirectional RTP');
+    assert.match(metrics.codec, /^audio\/opus$/i);
     write('web-media.json', metrics);
     console.log('Web decoded native media', JSON.stringify(metrics));
     if (process.env.UNI_CALL_SCREENSHOTS) await page.screenshot({ path: path.join(directory, 'web-connected.png') });
-    if (direction === 'dial') await page.locator('[data-call="hangup"]').click();
+    if (direction === 'dial') {
+      const limit = Date.now() + 12_000;
+      const marker = path.join(directory, 'native-media.json');
+      while (!fs.existsSync(marker) && Date.now() < limit) await new Promise(resolve => setTimeout(resolve, 100));
+      assert.ok(fs.existsSync(marker), 'Native RTP observation did not complete');
+      await page.locator('[data-call="hangup"]').click();
+    }
     await phase('ended');
     await page.waitForFunction(() => __resonancePeers.every(peer => peer.signalingState === 'closed'));
     write('web-ended.json', { closed: true });

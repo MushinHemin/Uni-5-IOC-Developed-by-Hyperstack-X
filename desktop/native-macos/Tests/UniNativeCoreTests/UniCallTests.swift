@@ -122,6 +122,7 @@ struct UniCallTests {
             try await wait("browser decoded native voice", seconds: 12) {
                 FileManager.default.fileExists(atPath: artifact("web-media.json").path)
             }
+            try Data("{}".utf8).write(to: artifact("native-media.json"), options: .atomic)
             if direction == "receive" { call.end() }
             try await wait("both apps end the call and release media", seconds: 8) {
                 FileManager.default.fileExists(atPath: artifact("web-ended.json").path) &&
