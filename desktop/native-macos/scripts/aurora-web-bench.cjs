@@ -100,6 +100,11 @@ async function main() {
       page = await pageFor(app, endpoint);
       await page.setViewportSize({ width: 1180, height: 740 });
       await page.emulateMedia({ colorScheme: 'light' });
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1180, height: 740, screenWidth: 1180, screenHeight: 740,
+        deviceScaleFactor: 2, mobile: false
+      });
       stats.version = await app.evaluate(() => process.versions.electron);
     }
     assert(pid, 'app PID required for process sampling');
