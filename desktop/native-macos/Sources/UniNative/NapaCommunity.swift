@@ -516,13 +516,17 @@ struct NapaWorkspace: View {
 }
 
 struct NapaAdmin: View {
+    @Environment(\.napa) private var style
     @ObservedObject var session: ChatSession
+    @NapaState private var bulletinTitle = ""
+    @NapaState private var bulletinBody = ""
+    @NapaState private var confirmPublication = false
     let actions: NapaActions
     let size: CGSize
     var body: some View {
         NapaStage(size: size) {
             HStack {
-                NapaHeading(title: "管理后台", subtitle: "账号和频道概况 · 只读")
+                NapaHeading(title: "管理后台", subtitle: "账号、频道概况与公告发布")
                 Button("刷新", action: session.refreshAdmin).buttonStyle(NapaButtonStyle())
                 Button("返回") { actions.navigate(.home) }.buttonStyle(NapaButtonStyle())
             }
@@ -544,7 +548,18 @@ struct NapaAdmin: View {
                             NapaPanelSection("聊天组 · \(snapshot.rooms.count)") {
                                 ForEach(snapshot.rooms) { room in Text(room.name) }
                             }
-                            NapaPanelSection("审核与维护") { Text("审核、封禁、账号修改及维护操作待移植。") }
+                            NapaPanelSection("发布全站公告") {
+                                TextField("公告标题", text: $bulletinTitle).textFieldStyle(.plain).padding(8).napaField(radius: 8)
+                                TextField("公告正文", text: $bulletinBody, axis: .vertical)
+                                    .lineLimit(3...7).textFieldStyle(.plain).padding(8).napaField(radius: 8)
+                                Button("核对并发布") { confirmPublication = true }
+                                    .buttonStyle(NapaButtonStyle(fill: .primary, height: 32))
+                                    .disabled(bulletinTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                              bulletinBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                              session.isPublishingBulletin)
+                                if let notice = session.adminNotice { Text(notice).foregroundStyle(style.secondary) }
+                            }
+                            NapaPanelSection("审核与维护") { Text("举报处理、封禁、账号修改和数据维护待移植。") }
                         }
                     }
                     .padding(18)
@@ -552,6 +567,15 @@ struct NapaAdmin: View {
             } else {
                 ProgressView("正在载入后台概况…")
             }
+        }
+        .confirmationDialog("向所有 Uni 账号发布公告？", isPresented: $confirmPublication, titleVisibility: .visible) {
+            Button("确认发布") { session.publishAdminBulletin(title: bulletinTitle, content: bulletinBody) }
+        } message: {
+            Text(bulletinTitle)
+        }
+        .onChange(of: session.adminBulletinRevision) { _, _ in
+            bulletinTitle = ""
+            bulletinBody = ""
         }
     }
 }

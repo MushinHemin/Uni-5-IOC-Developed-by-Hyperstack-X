@@ -274,6 +274,30 @@ struct UniNativeCoreTests {
         }
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"] != nil))
+    @MainActor
+    func testAdminBulletinAuthoritativeRoleAndAttribution() async throws {
+        let address = try #require(ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"])
+        try #require(ServerAddress(address).isLoopback)
+        let admin = ChatSession()
+        let member = ChatSession()
+        defer { admin.logOut(); member.logOut() }
+        admin.logIn(address: address, account: "fixture_admin", password: "Local-Fixture-Admin-Password", remember: false)
+        member.logIn(address: address, account: "native_beta", password: "Local-Fixture-Password", remember: false)
+        try await eventually("admin and member authenticated") { admin.user?.isAdmin == true && member.user != nil }
+        let invalidTitle = "Rejected " + UUID().uuidString
+        member.publishAdminBulletin(title: invalidTitle, content: "Member write is rejected")
+        #expect(!member.isPublishingBulletin)
+        let title = "隔离公告 " + UUID().uuidString
+        admin.publishAdminBulletin(title: title, content: "Native 管理验证")
+        try await eventually("authoritative publication visible to a separate session") {
+            admin.adminBulletinRevision != 0 && member.bulletins.contains { $0.title == title }
+        }
+        let stored = try #require(member.bulletins.first { $0.title == title })
+        #expect(stored.createdBy == admin.user?.id)
+        #expect(!member.bulletins.contains { $0.title == invalidTitle })
+    }
+
     @Test
     func testRetryBackoffAndFailureClassification() {
         #expect((1...8).map { ReconnectSchedule.seconds(attempt: $0, jitter: 1) } == [1, 2, 4, 8, 16, 32, 60, 60])

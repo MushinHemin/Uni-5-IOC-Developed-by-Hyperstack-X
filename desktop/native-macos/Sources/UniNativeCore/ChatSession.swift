@@ -38,6 +38,10 @@ public final class ChatSession: ObservableObject {
     @Published public private(set) var isUpdatingPost = false
     @Published public private(set) var isUploadingPostImage = false
     @Published public private(set) var adminSnapshot: AdminSnapshot?
+    @Published public private(set) var adminNotice: String?
+    @Published public private(set) var adminBulletinRevision = 0
+    @Published public private(set) var isPublishingBulletin = false
+    private var adminTimeout: Task<Void, Never>?
     @Published public private(set) var searchResults: SearchResults?
     @Published public private(set) var roomActivity: String?
     @Published public private(set) var canLoadOlder = false
@@ -612,6 +616,32 @@ public final class ChatSession: ObservableObject {
         emitAuthenticated("admin get dashboard")
     }
 
+    public func publishAdminBulletin(title: String, content: String) {
+        guard user?.isAdmin == true, connectionStatus == .connected, !isPublishingBulletin else { return }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let content = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, !content.isEmpty, title.utf16.count <= 90, content.utf16.count <= 1200 else {
+            adminNotice = "公告标题限 90 个字符，正文限 1200 个字符，均为必填。"
+            return
+        }
+        isPublishingBulletin = true
+        adminNotice = nil
+        emitAuthenticated("admin publish bulletin", payload: [
+            "title": title, "content": content, "priority": "normal", "type": "admin"
+        ])
+        adminTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            self?.finishAdminPublication("服务端未确认发布。请到公告信箱核对后再试。")
+        }
+    }
+
+    private func finishAdminPublication(_ result: String?) {
+        adminTimeout?.cancel()
+        adminTimeout = nil
+        isPublishingBulletin = false
+        adminNotice = result
+    }
+
     public func search(_ query: String) {
         let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty, keyword.utf16.count <= 120 else { searchResults = nil; return }
@@ -1052,11 +1082,22 @@ public final class ChatSession: ObservableObject {
             searchResults = decode(payload)
         case "admin dashboard":
             if user?.isAdmin == true { adminSnapshot = decode(payload) }
+        case "admin notice":
+            guard user?.isAdmin == true else { return }
+            let notice = payload as? String
+            if isPublishingBulletin && notice == "公告已发布" {
+                finishAdminPublication(notice)
+                adminBulletinRevision += 1
+                refreshBulletins()
+            } else { adminNotice = notice }
+        case "admin error":
+            guard user?.isAdmin == true else { return }
+            finishAdminPublication(payload as? String ?? "管理员操作未通过。")
         case "forum error":
             if isUpdatingPost { finishPostMutation() }
             if isUploadingPostImage { finishPostImage(nil) }
             communityNotice = payload as? String
-        case "profileError", "profileNotice", "admin error":
+        case "profileError", "profileNotice":
             communityNotice = payload as? String
         default: break
         }
@@ -1180,6 +1221,7 @@ public final class ChatSession: ObservableObject {
         loadedProfile = nil
         communityNotice = nil
         adminSnapshot = nil
+        finishAdminPublication(nil)
         searchResults = nil
         workspace = nil
         noticePreferences = []

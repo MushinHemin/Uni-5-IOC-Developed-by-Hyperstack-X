@@ -52,7 +52,19 @@ public struct UniMessage: Decodable, Identifiable {
         case "image": return "图片消息"
         case "voice": return "语音消息"
         case "sticker": return "表情消息"
-        case "call": return "通话记录"
+        case "call":
+            switch content {
+            case "completed":
+                let time = duration ?? 0
+                return String(format: "语音通话 · %02d:%02d", time / 60, time % 60)
+            case "declined": return "语音通话被拒绝"
+            case "missed": return "语音通话未接听"
+            case "canceled": return "语音通话已取消"
+            case "busy": return "对方正在通话"
+            case "offline": return "对方离线"
+            case "failed": return "语音通话连接失败"
+            default: return "语音通话"
+            }
         default: return "此版本暂无法显示这条消息"
         }
     }
@@ -157,6 +169,7 @@ public struct UniBulletin: Decodable, Identifiable {
     public let content: String
     public let read: Bool
     public let createdAt: String
+    public let createdBy: String?
 }
 
 public struct AdminSnapshot: Decodable {
