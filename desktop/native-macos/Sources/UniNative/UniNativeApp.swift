@@ -26,6 +26,11 @@ struct UniNativeApp: App {
         _voice = StateObject(wrappedValue: voice)
     }
 
+    fileprivate static func resourceScope(for session: ChatSession) -> String? {
+        guard let origin = session.endpoint?.origin, let accountID = session.user?.id else { return nil }
+        return origin + "\u{1f}" + accountID
+    }
+
     var body: some Scene {
         Window("Uni 5.6 Napa Valley", id: "uni-main") {
             NapaWindow(session: session, appDelegate: appDelegate, call: call, voice: voice)
@@ -47,6 +52,7 @@ struct UniNativeApp: App {
         }
         Window("Uni Call", id: "uni-call") {
             StandaloneResonanceCall(call: call)
+                .environment(\.napaCacheScope, Self.resourceScope(for: session))
         }
         .defaultSize(width: 390, height: 300)
     }
@@ -171,10 +177,7 @@ struct NapaWindow: View {
     #endif
 
     private static let defaultAddress = Bundle.main.object(forInfoDictionaryKey: "UniDefaultServer") as? String ?? ""
-    private var cacheScope: String? {
-        guard let origin = session.endpoint?.origin, let accountID = session.user?.id else { return nil }
-        return origin + "\u{1f}" + accountID
-    }
+    private var cacheScope: String? { UniNativeApp.resourceScope(for: session) }
     private var resolvedServer: String { customServer.isEmpty ? Self.defaultAddress : customServer }
     private var appearance: Binding<AuroraAppearance> {
         Binding(get: { AuroraAppearance.decode(opticalPreferences) }, set: {
