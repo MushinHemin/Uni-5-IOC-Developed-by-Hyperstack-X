@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct UniMotion: Equatable, Sendable {
-    public static let version = "1.2"
+    public static let version = "2.0"
 
     public var speed: Double
     public var elasticity: Double

@@ -3,8 +3,15 @@ import Combine
 import Foundation
 
 @MainActor
+public final class VoiceTelemetry: ObservableObject {
+    @Published public fileprivate(set) var recordingLevels: [Double] = []
+    @Published public fileprivate(set) var playbackPosition = 0.0
+    @Published public fileprivate(set) var playbackDuration = 0.0
+}
+
+@MainActor
 public final class UniVoiceSession: ObservableObject {
-    public static let version = "1.0"
+    public static let version = "1.1"
 
     public struct Clip {
         public let data: Data
@@ -15,14 +22,13 @@ public final class UniVoiceSession: ObservableObject {
     @Published public private(set) var isPaused = false
     @Published public private(set) var isRequesting = false
     @Published public private(set) var recordingSeconds = 0
-    @Published public private(set) var recordingLevels: [Double] = []
     @Published public private(set) var playingID: String?
-    @Published public private(set) var playbackPosition = 0.0
-    @Published public private(set) var playbackDuration = 0.0
     @Published public private(set) var speed: Float = 1
     @Published public private(set) var clip: Clip?
     @Published public var notice: String?
     public var mayRecord: () -> Bool = { true }
+
+    public let telemetry = VoiceTelemetry()
 
     private let maximumBytes: Int
     private let microphoneAccess: () async -> Bool
@@ -79,7 +85,7 @@ public final class UniVoiceSession: ObservableObject {
             guard device.record() else { throw CocoaError(.fileWriteUnknown) }
             recorder = device
             recordingSeconds = 0
-            recordingLevels = []
+            telemetry.recordingLevels = []
             isRecording = true
             startMeter()
         } catch {
@@ -153,8 +159,10 @@ public final class UniVoiceSession: ObservableObject {
                 if seconds != recordingSeconds { recordingSeconds = seconds }
                 recorder.updateMeters()
                 let level = Double(recorder.averagePower(forChannel: 0))
-                recordingLevels.append(min(1, max(0, pow(10, level / 40))))
-                if recordingLevels.count > 50 { recordingLevels.removeFirst() }
+                var levels = telemetry.recordingLevels
+                if levels.count >= 25 { levels.removeFirst() }
+                levels.append(min(1, max(0, pow(10, level / 40))))
+                telemetry.recordingLevels = levels
             }
         }
     }
@@ -166,7 +174,7 @@ public final class UniVoiceSession: ObservableObject {
         recorder = nil
         isPaused = false
         isRecording = false
-        recordingLevels = []
+        telemetry.recordingLevels = []
         recordingSeconds = 0
     }
 
@@ -199,7 +207,7 @@ public final class UniVoiceSession: ObservableObject {
         guard let player, seconds.isFinite else { return }
         let position = max(0, min(player.duration, seconds))
         player.currentTime = position
-        playbackPosition = position
+        telemetry.playbackPosition = position
     }
 
     public func selectSpeed(_ rate: Float) {
@@ -218,13 +226,13 @@ public final class UniVoiceSession: ObservableObject {
             guard candidate.play() else { throw CocoaError(.fileReadCorruptFile) }
             player = candidate
             playingID = id
-            playbackDuration = candidate.duration
+            telemetry.playbackDuration = candidate.duration
             playbackTimer = Task { [weak self, weak candidate] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
                     guard let self, let candidate else { return }
                     guard candidate.isPlaying else { stopPlayback(); return }
-                    playbackPosition = candidate.currentTime
+                    telemetry.playbackPosition = candidate.currentTime
                 }
             }
         } catch {
@@ -238,7 +246,7 @@ public final class UniVoiceSession: ObservableObject {
         player?.stop()
         player = nil
         playingID = nil
-        playbackPosition = 0
-        playbackDuration = 0
+        telemetry.playbackPosition = 0
+        telemetry.playbackDuration = 0
     }
 }

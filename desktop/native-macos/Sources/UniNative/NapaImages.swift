@@ -3,6 +3,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import SwiftUI
 import UniNativeCore
+import UniCacheCore
 
 struct NapaAttachment {
     let name: String
@@ -66,24 +67,53 @@ struct NapaAttachment {
     }
 }
 
-enum NapaImagePreview {
-    private static let cache = NSCache<NSString, NSImage>()
+private struct NapaCacheScopeKey: EnvironmentKey { static let defaultValue: String? = nil }
+extension EnvironmentValues {
+    var napaCacheScope: String? {
+        get { self[NapaCacheScopeKey.self] }
+        set { self[NapaCacheScopeKey.self] = newValue }
+    }
+}
 
-    static func thumbnail(id: String, content: String) -> NSImage? {
-        let key = id as NSString
-        if let cached = cache.object(forKey: key) { return cached }
-        guard content.hasPrefix("data:image/"), content.count <= 7_100_000,
-              let comma = content.firstIndex(of: ","),
-              let data = Data(base64Encoded: String(content[content.index(after: comma)...]), options: .ignoreUnknownCharacters),
-              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                       kCGImageSourceCreateThumbnailWithTransform: true,
-                       kCGImageSourceThumbnailMaxPixelSize: 900] as CFDictionary
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        let preview = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-        cache.totalCostLimit = 24 * 1024 * 1024
-        cache.setObject(preview, forKey: key, cost: image.width * image.height * 4)
-        return preview
+struct NapaMessageImage: View {
+    let id: String
+    let content: String
+    let open: () -> Void
+    @Environment(\.napaCacheScope) private var scope
+    @Environment(\.displayScale) private var scale
+    @NapaState private var image: NSImage?
+
+    var body: some View {
+        Button(action: open) {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 330, maxHeight: 250)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            } else {
+                Label("图片消息", systemImage: "photo").padding(8)
+            }
+        }
+        .buttonStyle(.plain).accessibilityLabel("打开图片原图")
+        .task(id: requestID) { await load() }
+    }
+
+    private var requestID: String { [scope ?? "", id, String(Double(scale))].joined(separator: "/") }
+
+    private func load() async {
+        guard let scope else { image = nil; return }
+        let key = ImageResourceID(scope: scope, name: "chat:" + id)
+        let pixels = Int(400 * scale)
+        let limit = ChatSession.maximumImageBytes
+        let uri = content
+        let result = await ImageResources.shared.thumbnail(for: key, pixels: pixels) {
+            ImageResources.imageData(uri, limit: limit)
+        }
+        if !Task.isCancelled { image = result.map(NSImage.preview) }
+    }
+}
+
+extension NSImage {
+    static func preview(_ image: CGImage) -> NSImage {
+        NSImage(cgImage: image, size: .init(width: image.width, height: image.height))
     }
 }
 
@@ -92,12 +122,9 @@ struct AuroraServerImage: View {
     let endpoint: ServerAddress?
     var size: CGFloat = 72
     var isPostImage = false
+    @Environment(\.napaCacheScope) private var scope
+    @Environment(\.displayScale) private var scale
     @NapaState private var image: NSImage?
-    private static let cache: NSCache<NSString, NSImage> = {
-        let cache = NSCache<NSString, NSImage>()
-        cache.totalCostLimit = 12 * 1024 * 1024
-        return cache
-    }()
 
     var body: some View {
         Group {
@@ -109,22 +136,22 @@ struct AuroraServerImage: View {
             }
         }
         .frame(width: size, height: size)
-        .task(id: (endpoint?.origin ?? "") + path) {
-            guard let endpoint else { return }
-            let key = (endpoint.origin + path) as NSString
-            if let cached = Self.cache.object(forKey: key) {
-                image = cached
-            } else if let data = await ServerAsset.image(path, from: endpoint, limit: isPostImage ? ChatSession.maximumImageBytes : 2 * 1024 * 1024), !Task.isCancelled,
-                      let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                          kCGImageSourceCreateThumbnailFromImageAlways: true,
-                          kCGImageSourceThumbnailMaxPixelSize: isPostImage ? 850 : 300
-                      ] as CFDictionary) {
-                let preview = NSImage(cgImage: thumbnail, size: .init(width: thumbnail.width, height: thumbnail.height))
-                Self.cache.setObject(preview, forKey: key, cost: thumbnail.width * thumbnail.height * 4)
-                image = preview
-            }
+        .task(id: requestID) { await load() }
+    }
+
+    private var requestID: String { [scope ?? "", path, String(Double(scale))].joined(separator: "/") }
+
+    private func load() async {
+        image = nil
+        guard let scope, let endpoint else { return }
+        let key = ImageResourceID(scope: scope, name: "asset:" + path)
+        let pixels = Int(size * scale)
+        let path = self.path
+        let limit = isPostImage ? ChatSession.maximumImageBytes : 2 * 1024 * 1024
+        let result = await ImageResources.shared.thumbnail(for: key, pixels: pixels, publicAsset: isPostImage) {
+            await ServerAsset.image(path, from: endpoint, limit: limit)
         }
+        if !Task.isCancelled { image = result.map(NSImage.preview) }
     }
 }
 
@@ -176,12 +203,10 @@ struct FidelityImageViewer: View {
         .padding(16)
         .frame(minWidth: 560, idealWidth: 780, minHeight: 420, idealHeight: 560)
         .task {
-            guard content.hasPrefix("data:image/"), content.count <= 7_100_000,
-                  let comma = content.firstIndex(of: ","),
-                  let data = Data(base64Encoded: String(content[content.index(after: comma)...])),
-                  let decoded = NSImage(data: data) else { return }
+            guard let (data, decoded) = await ImageResources.shared.original(from: content, limit: ChatSession.maximumImageBytes),
+                  !Task.isCancelled else { return }
             source = data
-            original = decoded
+            original = NSImage.preview(decoded)
         }
     }
 

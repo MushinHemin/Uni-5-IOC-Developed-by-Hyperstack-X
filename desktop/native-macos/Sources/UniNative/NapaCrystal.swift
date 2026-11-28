@@ -2,20 +2,41 @@ import SwiftUI
 import UniGlassEngine
 
 @MainActor
-enum NapaGraphics {
-    static let renderer: GlassRenderer? = {
+final class NapaGraphics: ObservableObject {
+    static let shared = NapaGraphics()
+    @Published private(set) var renderer: GlassRenderer?
+    private var attempted = false
+
+    func warmUp() async {
+        guard !attempted else { return }
+        attempted = true
         guard let metal = Bundle.main.url(forResource: "UniGlass", withExtension: "metal"),
-              let wallpaper = Bundle.main.url(forResource: "sonoma", withExtension: "jpg") else { return nil }
-        do { return try GlassRenderer(shader: metal, wallpaper: wallpaper) }
-        catch {
+              let wallpaper = Bundle.main.url(forResource: "sonoma", withExtension: "jpg") else { return }
+        do {
+            let resources = try await Task.detached(priority: .userInitiated) {
+                try GlassRenderer.prepare(shader: metal, wallpaper: wallpaper)
+            }.value
+            renderer = try GlassRenderer(resources: resources)
+        } catch {
             NSLog("Uni Glass Engine unavailable: %@", error.localizedDescription)
-            return nil
         }
-    }()
+    }
+}
+
+private struct NapaGlassRendererKey: EnvironmentKey {
+    static let defaultValue: GlassRenderer? = nil
+}
+
+extension EnvironmentValues {
+    var glassRenderer: GlassRenderer? {
+        get { self[NapaGlassRendererKey.self] }
+        set { self[NapaGlassRendererKey.self] = newValue }
+    }
 }
 
 struct NapaCrystalSurface: View, Animatable {
     @Environment(\.napa) private var style
+    @Environment(\.glassRenderer) private var renderer
     @Environment(\.napaSize) private var viewport
     var radius: CGFloat
     var optics: GlassMaterial
@@ -44,7 +65,7 @@ struct NapaCrystalSurface: View, Animatable {
     }
 
     var body: some View {
-        if style.useOptics, let renderer = NapaGraphics.renderer {
+        if style.useOptics, let renderer {
             GeometryReader { g in
                 if viewport.width > 0, viewport.height > 0 {
                     GlassSurface(renderer: renderer, frame: g.frame(in: .named("NapaStage")), viewport: viewport,

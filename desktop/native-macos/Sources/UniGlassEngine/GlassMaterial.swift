@@ -66,33 +66,32 @@ public struct GlassMaterial: Codable, Equatable, Sendable {
 }
 
 public enum GlassQuality: String, Codable, CaseIterable, Identifiable, Sendable {
-    case automatic, retina, balanced, saver
+    case automatic, retina, balanced, saver, classic
+    public static let allCases: [Self] = [.retina, .balanced, .saver, .classic]
     public var id: Self { self }
+
     public var label: String {
         switch self {
-        case .automatic: "跟随系统电源设置"
-        case .retina: "Retina 全质量"
-        case .balanced: "平衡"
-        case .saver: "节能"
+        case .automatic, .balanced: "Balanced · 平衡"
+        case .retina: "Ultra · 最高质量"
+        case .saver: "Eco · 节能"
+        case .classic: "Classic · 纯色"
         }
     }
 
     public func resolved(for lowPower: Bool) -> Self {
-        switch self {
-        case .automatic: lowPower ? .saver : .retina
-        default: self
-        }
+        self == .automatic ? (lowPower ? .saver : .balanced) : self
     }
 
-    var scale: Double {
+    var scale: Double { self == .saver ? 0.63 : 1 }
+
+    var kernel: Float {
         switch self {
-        case .automatic, .retina: 1
-        case .balanced: 0.8
-        case .saver: 0.63
+        case .saver: 0
+        case .retina: 3
+        default: 2
         }
     }
-
-    var kernel: Float { self == .saver ? 0 : (self == .balanced ? 1 : 2) }
 }
 
 public enum GlassRole: Float, Sendable {

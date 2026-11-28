@@ -55,6 +55,7 @@ struct NapaPreferences: View {
     let openProfile: (String) -> Void
     let openNetwork: () -> Void
     let openAppearance: () -> Void
+    let openPerformance: () -> Void
     @NapaState private var advanced = false
     @NapaState private var server = ""
     @NapaState private var bio = ""
@@ -136,6 +137,7 @@ struct NapaPreferences: View {
                 if let status { Text(status).font(.system(size: 13)).foregroundStyle(style.secondary) }
             }
             NapaPanelSection("高级设置") {
+                Button("性能诊断工作台", action: openPerformance).buttonStyle(NapaButtonStyle(height: 32))
                 DisclosureGroup("自定义服务器", isExpanded: $advanced) {
                     VStack(alignment: .leading, spacing: 8) {
                         TextField("留空使用默认服务", text: $server).textFieldStyle(.plain).padding(10).napaField(radius: 14)

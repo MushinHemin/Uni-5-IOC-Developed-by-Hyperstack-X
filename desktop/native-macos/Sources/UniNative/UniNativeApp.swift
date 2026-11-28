@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
+import UniMotionEngine
 import UniNativeCore
 import UniCallNative
 import UniAudioCore
+import UniCacheCore
 import UserNotifications
 
 @main
@@ -16,6 +18,7 @@ struct UniNativeApp: App {
         let session = ChatSession()
         let voice = UniVoiceSession(maximumBytes: ChatSession.maximumVoiceBytes)
         let call = UniCallController(session: session)
+        call.metersVisible = { NSApp.isActive }
         call.canUseMicrophone = { [weak voice] in voice?.captureInProgress == false }
         voice.mayRecord = { [weak call] in call?.isActive == false }
         _session = StateObject(wrappedValue: session)
@@ -114,7 +117,7 @@ private struct WindowConfiguration: NSViewRepresentable {
 
 enum NapaPage: Hashable { case auth, home, lobby, chat, forum, workspace, admin }
 enum NapaOverlay: String, Identifiable {
-    case settings, notices, bulletins, profile, search, network, appearance
+    case settings, notices, bulletins, profile, search, network, appearance, performance
     var id: String { rawValue }
 }
 
@@ -134,6 +137,7 @@ struct NapaWindow: View {
     @ObservedObject var appDelegate: AppDelegate
     @ObservedObject var call: UniCallController
     let voice: UniVoiceSession
+    @StateObject private var graphics = NapaGraphics.shared
     @StateObject private var connectionWatch = MacConnectionWatch()
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.accessibilityReduceTransparency) private var systemTransparency
@@ -163,9 +167,14 @@ struct NapaWindow: View {
     @NapaState private var transientTheme: NapaTheme?
     #if UNI_AURORA_BENCH
     @NapaState private var transientAppearance: AuroraAppearance?
+    @NapaState private var benchmarkFrames = DisplayIntervals()
     #endif
 
     private static let defaultAddress = Bundle.main.object(forInfoDictionaryKey: "UniDefaultServer") as? String ?? ""
+    private var cacheScope: String? {
+        guard let origin = session.endpoint?.origin, let accountID = session.user?.id else { return nil }
+        return origin + "\u{1f}" + accountID
+    }
     private var resolvedServer: String { customServer.isEmpty ? Self.defaultAddress : customServer }
     private var appearance: Binding<AuroraAppearance> {
         Binding(get: { AuroraAppearance.decode(opticalPreferences) }, set: {
@@ -271,13 +280,14 @@ struct NapaWindow: View {
 
     private func startWindowServices() async {
         connectionWatch.start(for: session)
+        VelocityMemoryPressure.shared.start()
         #if DEBUG
         await driveVisualFixture()
         #endif
         #if UNI_AURORA_BENCH
         if AuroraBenchmark.requested {
             transientTheme = .light
-            await AuroraBenchmark.run(session: session, navigate: navigate, selectQuality: { quality in
+            await AuroraBenchmark.run(session: session, frames: benchmarkFrames, navigate: navigate, selectQuality: { quality in
                 var options = AuroraAppearance()
                 options.quality = quality
                 transientAppearance = options
@@ -294,6 +304,12 @@ struct NapaWindow: View {
                     NapaAuthBackdrop(size: proxy.size).transition(.opacity)
                 }
                 pageContent(proxy.size)
+                #if UNI_AURORA_BENCH
+                if AuroraBenchmark.requested && page == .chat {
+                    DisplayIntervalProbe(benchmarkFrames).frame(width: 1, height: 1)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                #endif
                 if page != .auth {
                     HStack(spacing: 8) {
                         NapaIconButton(icon: "search", title: "全局搜索", bare: true) { show(.search) }
@@ -317,6 +333,12 @@ struct NapaWindow: View {
             .environment(\.napaSize, proxy.size)
         }
         .environment(\.napa, style)
+        .environment(\.glassRenderer, graphics.renderer)
+        .environment(\.napaCacheScope, cacheScope)
+        .onChange(of: cacheScope) { old, new in
+            if let old, old != new { Task { await ImageResources.shared.clear(scope: old) } }
+        }
+        .task(id: style.useOptics) { if style.useOptics { await graphics.warmUp() } }
         .foregroundStyle(style.ink)
         .animation(style.motion.callResponse, value: call.presentation != nil)
         .preferredColorScheme(classic ? .light : chosenTheme.scheme)
@@ -437,7 +459,7 @@ struct NapaWindow: View {
                                 classic: $classic,
                                 address: customServer, defaultAddress: Self.defaultAddress, saveAddress: saveAddress,
                                 keychain: useKeychain, switchAccount: switchAccount, openProfile: actions.profile, openNetwork: { show(.network) },
-                                openAppearance: { show(.appearance) })
+                                openAppearance: { show(.appearance) }, openPerformance: { show(.performance) })
             case .notices:
                 NapaNotifications(session: session, open: { jump(type: $0, id: $1) })
             case .bulletins:
@@ -452,6 +474,8 @@ struct NapaWindow: View {
                 AuroraNetworkPanel(session: session, address: resolvedServer)
             case .appearance:
                 AuroraAppearancePanel(appearance: appearance)
+            case .performance:
+                VelocityStudio(session: session, appearance: appearance)
             }
         }
         .transition(style.motion.popup)
@@ -461,6 +485,7 @@ struct NapaWindow: View {
         switch panel {
         case .network: "高级网络诊断"
         case .appearance: "高级外观"
+        case .performance: "Uni Performance Studio"
         case .settings: "账户与设置"
         case .notices: "通知"
         case .bulletins: "公告信箱"

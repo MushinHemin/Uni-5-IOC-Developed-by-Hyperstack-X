@@ -5,9 +5,17 @@ struct ResonanceCallPanel: View {
     @Environment(\.napa) private var style
     @Environment(\.openWindow) private var openWindow
     @ObservedObject var call: UniCallController
+    @ObservedObject private var telemetry: CallTelemetry
     let view: CallPresentation
     var separateWindow = false
     @NapaState private var showsDevices = false
+
+    init(call: UniCallController, view: CallPresentation, separateWindow: Bool = false) {
+        self.call = call
+        self.telemetry = call.telemetry
+        self.view = view
+        self.separateWindow = separateWindow
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -34,7 +42,7 @@ struct ResonanceCallPanel: View {
                 Text(notice).font(.system(size: 12)).foregroundStyle(style.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let rtt = call.media?.secondsRoundTrip, view.phase == .connected {
+            if let rtt = telemetry.sample?.secondsRoundTrip, view.phase == .connected {
                 Label("往返延迟 \(Int(rtt * 1_000)) ms", systemImage: "waveform.path")
                     .font(.system(size: 12)).foregroundStyle(style.secondary)
             }
@@ -90,7 +98,7 @@ struct ResonanceCallPanel: View {
     }
 
     private var avatar: some View {
-        let level = view.muted ? 0 : min(1, max(0, call.media?.audioLevel ?? 0))
+        let level = view.muted ? 0 : min(1, max(0, telemetry.sample?.audioLevel ?? 0))
         return ZStack {
             if !style.reduceMotion && level > 0.018 {
                 Circle().strokeBorder(style.blue.opacity(0.7), lineWidth: 2)
@@ -121,6 +129,7 @@ struct ResonanceCallPanel: View {
 
 
 struct StandaloneResonanceCall: View {
+    @StateObject private var graphics = NapaGraphics.shared
     @ObservedObject var call: UniCallController
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var systemTransparency
@@ -157,6 +166,8 @@ struct StandaloneResonanceCall: View {
         }
         .frame(minWidth: 360, minHeight: 260)
         .environment(\.napa, style)
+        .environment(\.glassRenderer, graphics.renderer)
+        .task(id: style.useOptics) { if style.useOptics { await graphics.warmUp() } }
         .foregroundStyle(style.ink)
         .preferredColorScheme(classic ? .light : theme.scheme)
     }

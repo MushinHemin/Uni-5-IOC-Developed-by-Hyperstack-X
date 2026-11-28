@@ -42,7 +42,14 @@ float3 diffuse(texture2d<float> scene, sampler s, float2 p, float4 mapping, floa
                    sampleScene(scene, s, p - float2(2*d, 0), mapping) +
                    sampleScene(scene, s, p + float2(0, 2*d), mapping) +
                    sampleScene(scene, s, p - float2(0, 2*d), mapping);
-    return base * 0.94 + outer * 0.015;
+    float3 balanced = base * 0.94 + outer * 0.015;
+    if (quality == 2) return balanced;
+    float e = 2 * d;
+    float3 outerDiagonal = sampleScene(scene, s, p + float2(e, e), mapping) +
+                           sampleScene(scene, s, p + float2(-e, e), mapping) +
+                           sampleScene(scene, s, p + float2(e, -e), mapping) +
+                           sampleScene(scene, s, p + float2(-e, -e), mapping);
+    return balanced * 0.98 + outerDiagonal * 0.005;
 }
 
 float3 linearColor(float3 c) {

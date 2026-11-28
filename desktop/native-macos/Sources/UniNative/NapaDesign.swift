@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniGlassEngine
 import UniMotionEngine
+import UniCacheCore
 
 // Resolve the property wrapper on SDKs that also offer a State macro.
 typealias NapaState<T> = SwiftUI.State<T>
@@ -24,8 +25,11 @@ struct NapaStyle {
     var lowPower = false
     var classic = false
 
-    var useOptics: Bool { !classic && !reduceTransparency && appearance.material.preset != .solid }
-    var quality: GlassQuality { appearance.quality.resolved(for: lowPower) }
+    var useOptics: Bool { !classic && !reduceTransparency && quality != .classic && appearance.material.preset != .solid }
+    var quality: GlassQuality {
+        if lowPower && appearance.adjustsToLowPower && appearance.quality == .balanced { return .saver }
+        return appearance.quality.resolved(for: lowPower)
+    }
     var optics: GlassMaterial {
         var value = appearance.material
         value.strength *= 0.65 + 0.7 * glass
@@ -147,6 +151,7 @@ enum NapaMaterial {
 
 struct NapaGlass: ViewModifier {
     @Environment(\.napa) private var style
+    @Environment(\.glassRenderer) private var renderer
     let radius: CGFloat
     let role: NapaMaterial
 
@@ -192,24 +197,24 @@ struct NapaGlass: ViewModifier {
             case .homeStructure:
                 style.tint.opacity(0.055)
             case .compact:
-                if radius == 22, NapaGraphics.renderer != nil { glassSurface(.toolbar) }
+                if radius == 22, renderer != nil { glassSurface(.toolbar) }
                 else { compactSurface }
             case .overlay:
-                if NapaGraphics.renderer != nil {
+                if renderer != nil {
                     glassSurface(.panel).overlay(style.tint.opacity(style.dark ? 0.50 : 0.42))
                 } else {
                     Rectangle().fill(.regularMaterial).overlay(style.tint.opacity(style.dark ? 0.68 : 0.54))
                 }
             case .lens:
-                if NapaGraphics.renderer == nil { lensFallback }
+                if renderer == nil { lensFallback }
             case .preview:
-                if NapaGraphics.renderer != nil { glassSurface(.login) }
+                if renderer != nil { glassSurface(.login) }
                 else { Rectangle().fill(.regularMaterial) }
-            case .login where NapaGraphics.renderer != nil:
+            case .login where renderer != nil:
                 glassSurface(.login)
-            case .composer where NapaGraphics.renderer != nil:
+            case .composer where renderer != nil:
                 glassSurface(.composer)
-            case .structure where NapaGraphics.renderer != nil:
+            case .structure where renderer != nil:
                 glassSurface(.window)
             case .login:
                 ZStack {
@@ -411,7 +416,9 @@ struct NapaRule: View {
 }
 
 struct NapaAvatar: View {
-    private static let cache = NSCache<NSString, NSImage>()
+    @Environment(\.napaCacheScope) private var scope
+    @Environment(\.displayScale) private var scale
+    @NapaState private var image: NSImage?
     let value: String?
     let name: String
     var size: CGFloat = 28
@@ -429,17 +436,17 @@ struct NapaAvatar: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.25))
         .accessibilityHidden(true)
+        .task(id: Key(scope: scope, source: value, pixels: Int(size * scale))) {
+            image = nil
+            guard let scope, let value, value.hasPrefix("data:image/") else { return }
+            let decoded = await ImageResources.shared.avatar(scope: scope, dataURI: value, pixels: Int(size * scale))
+            if !Task.isCancelled { image = decoded.map(NSImage.preview) }
+        }
     }
 
-    private var image: NSImage? {
-        guard let value, value.hasPrefix("data:image/"), value.count < 7_000_000,
-              let comma = value.firstIndex(of: ",") else { return nil }
-        let key = value as NSString
-        if let cached = Self.cache.object(forKey: key) { return cached }
-        guard let data = Data(base64Encoded: String(value[value.index(after: comma)...])),
-              let image = NSImage(data: data) else { return nil }
-        Self.cache.countLimit = 32
-        Self.cache.setObject(image, forKey: key)
-        return image
+    private struct Key: Equatable {
+        let scope: String?
+        let source: String?
+        let pixels: Int
     }
 }

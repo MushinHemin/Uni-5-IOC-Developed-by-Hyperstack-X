@@ -18,9 +18,16 @@ public struct CallPresentation: Equatable {
 }
 
 @MainActor
+public final class CallTelemetry: ObservableObject {
+    @Published public fileprivate(set) var sample: CallMediaSample?
+}
+
+@MainActor
 public final class UniCallController: ObservableObject {
     @Published public private(set) var presentation: CallPresentation?
-    @Published public private(set) var media: CallMediaSample?
+    public let telemetry = CallTelemetry()
+    public var media: CallMediaSample? { telemetry.sample }
+    public var metersVisible: () -> Bool = { true }
     @Published public private(set) var inputs: [CallAudioRoute] = []
     @Published public private(set) var outputs: [CallAudioRoute] = []
     public var canUseMicrophone: () -> Bool = { true }
@@ -226,7 +233,7 @@ public final class UniCallController: ObservableObject {
     private func show(_ call: Attempt, peer: CallPeer, phase: CallPresentation.Phase) {
         hideTask?.cancel()
         active = call
-        media = nil
+        telemetry.sample = nil
         presentation = CallPresentation(peer: peer, phase: phase)
     }
 
@@ -435,12 +442,13 @@ public final class UniCallController: ObservableObject {
         guard let peer = round.peer else { return }
         call.metrics = Task { [weak self, weak call, weak round, weak peer] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                let delay = self?.metersVisible() == false ? 1800 : 350
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 guard let self, let call, let round, let peer, valid(call, round) else { return }
                 if presentation?.phase == .connected {
                     let sample = await peer.sample()
                     guard valid(call, round) else { return }
-                    media = sample
+                    if telemetry.sample != sample { telemetry.sample = sample }
                 }
             }
         }
@@ -457,7 +465,7 @@ public final class UniCallController: ObservableObject {
         call.round?.retry?.cancel()
         call.round?.peer?.close()
         call.round = nil
-        media = nil
+        telemetry.sample = nil
         inputs = []
         outputs = []
     }

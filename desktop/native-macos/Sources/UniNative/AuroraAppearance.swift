@@ -3,7 +3,9 @@ import UniGlassEngine
 
 struct AuroraAppearance: Codable, Equatable {
     var material = GlassPreset.liquid.material
-    var quality: GlassQuality = .automatic
+    var quality: GlassQuality = .balanced
+    var lowPowerOverride: Bool? = true
+    var adjustsToLowPower: Bool { lowPowerOverride ?? (quality == .automatic) }
     var speed = 1.0
     var elasticity = 0.5
 
@@ -35,9 +37,15 @@ struct AuroraAppearancePanel: View {
                                                  set: { appearance.material = $0.material })) {
                     ForEach(GlassPreset.allCases) { Text($0.label).tag($0) }
                 }
-                Picker("渲染质量", selection: $appearance.quality) {
+                Picker("渲染质量", selection: Binding(
+                    get: { appearance.quality == .automatic ? .balanced : appearance.quality },
+                    set: { appearance.quality = $0 }
+                )) {
                     ForEach(GlassQuality.allCases) { Text($0.label).tag($0) }
                 }
+                Toggle("系统低电量时将 Balanced 暂切至 Eco", isOn: Binding(
+                    get: { appearance.adjustsToLowPower }, set: { appearance.lowPowerOverride = $0 }
+                ))
                 slider("玻璃透明度", value: Binding(get: { 1 - appearance.material.tint },
                                               set: { appearance.material.tint = 1 - $0 }), in: 0...1, unit: "%", scale: 100)
                 slider("折射强度", value: $appearance.material.strength, in: 0...18, unit: " pt")

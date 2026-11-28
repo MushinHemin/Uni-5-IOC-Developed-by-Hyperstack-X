@@ -163,7 +163,7 @@ public final class GlassLayerView: NSView {
 
 @MainActor
 public final class GlassRenderer {
-    public static let version = "1.2"
+    public static let version = "2.0"
 
     public struct Timing: Sendable {
         public let millisecond: Double
@@ -177,10 +177,37 @@ public final class GlassRenderer {
     private let texture: MTLTexture
     private let pending = NSHashTable<GlassLayerView>.weakObjects()
     private var scheduled = false
+    public private(set) var activeBatches = 0
     public var recordsTiming = false
     private var timings: [Timing] = []
 
-    public init(shader: URL, wallpaper: URL) throws {
+    public struct Resources: Sendable {
+        fileprivate let device: MTLDevice
+        fileprivate let queue: MTLCommandQueue
+        fileprivate let pipeline: MTLRenderPipelineState
+        fileprivate let pixels: Data
+        fileprivate let width: Int
+        fileprivate let height: Int
+    }
+
+    public init(resources: Resources) throws {
+        device = resources.device
+        queue = resources.queue
+        pipeline = resources.pipeline
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: resources.width,
+                                                                  height: resources.height, mipmapped: false)
+        descriptor.usage = .shaderRead
+        guard let gpuTexture = device.makeTexture(descriptor: descriptor) else { throw CocoaError(.fileReadUnknown) }
+        resources.pixels.withUnsafeBytes { raw in
+            if let base = raw.baseAddress {
+                gpuTexture.replace(region: MTLRegionMake2D(0, 0, resources.width, resources.height),
+                                   mipmapLevel: 0, withBytes: base, bytesPerRow: resources.width * 4)
+            }
+        }
+        texture = gpuTexture
+    }
+
+    public nonisolated static func prepare(shader: URL, wallpaper: URL) throws -> Resources {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw CocoaError(.featureUnsupported)
         }
@@ -189,9 +216,7 @@ public final class GlassRenderer {
         descriptor.vertexFunction = lib.makeFunction(name: "uniGlassVertex")
         descriptor.fragmentFunction = lib.makeFunction(name: "uniGlassFragment")
         descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-        self.device = device
-        self.queue = queue
-        pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        let pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
 
         // The source JPEG is static. Decode one bounded texture and upload once for all surfaces.
         let source = CGImageSourceCreateWithURL(wallpaper as CFURL, nil)
@@ -201,22 +226,18 @@ public final class GlassRenderer {
         }
         // The shader expects straight sRGB in RGBA order. Decode the JPEG to an explicit
         // bitmap layout before handing it to Metal, regardless of the source's profile.
-        let descriptorTexture = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: image.width,
-                                                                         height: image.height, mipmapped: false)
-        descriptorTexture.usage = .shaderRead
         let rowBytes = image.width * 4
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         guard let color = CGColorSpace(name: CGColorSpace.sRGB),
               let bitmap = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-                                     bytesPerRow: rowBytes, space: color, bitmapInfo: bitmapInfo),
-              let gpuTexture = device.makeTexture(descriptor: descriptorTexture) else {
+                                     bytesPerRow: rowBytes, space: color, bitmapInfo: bitmapInfo) else {
             throw CocoaError(.fileReadUnknown)
         }
         bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard let pixels = bitmap.data else { throw CocoaError(.fileReadCorruptFile) }
-        gpuTexture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height),
-                           mipmapLevel: 0, withBytes: pixels, bytesPerRow: rowBytes)
-        texture = gpuTexture
+        return Resources(device: device, queue: queue, pipeline: pipeline,
+                         pixels: Data(bytes: pixels, count: rowBytes * image.height),
+                         width: image.width, height: image.height)
     }
 
     public func takeTimings() -> [Timing] {
@@ -259,6 +280,7 @@ public final class GlassRenderer {
             pixels += drawable.texture.width * drawable.texture.height
         }
         guard !submitted.isEmpty else { return }
+        activeBatches += 1
         let views = submitted
         let measuredPixels = pixels
         let measure = recordsTiming
@@ -266,6 +288,7 @@ public final class GlassRenderer {
             let elapsed = (command.gpuEndTime - command.gpuStartTime) * 1000
             let record = measure && command.status == .completed && elapsed > 0
             Task { @MainActor in
+                if let self { self.activeBatches -= 1 }
                 views.forEach { $0.didFinishDrawing() }
                 guard record, let self, self.timings.count < 5000 else { return }
                 self.timings.append(Timing(millisecond: elapsed, surfaces: views.count, pixels: measuredPixels))

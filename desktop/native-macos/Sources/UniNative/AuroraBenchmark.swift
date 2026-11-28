@@ -3,6 +3,7 @@ import AppKit
 import QuartzCore
 import SwiftUI
 import UniGlassEngine
+import UniMotionEngine
 import UniNativeCore
 
 extension Notification.Name {
@@ -13,11 +14,11 @@ extension Notification.Name {
 enum AuroraBenchmark {
     static var requested: Bool { ProcessInfo.processInfo.environment["UNI_BENCH_ORIGIN"] != nil }
 
-    static func run(session: ChatSession, navigate: (NapaPage) -> Void, selectQuality: (GlassQuality) -> Void) async {
+    static func run(session: ChatSession, frames: DisplayIntervals, navigate: (NapaPage) -> Void, selectQuality: (GlassQuality) -> Void) async {
         let env = ProcessInfo.processInfo.environment
         guard let address = env["UNI_BENCH_ORIGIN"], let endpoint = try? ServerAddress(address),
               endpoint.isLoopback, endpoint.url.scheme == "http" else { return }
-        let seconds = max(30, Int(env["UNI_BENCH_SECONDS"] ?? "") ?? 1800)
+        guard let seconds = Int(env["UNI_BENCH_SECONDS"] ?? ""), (30...28_800).contains(seconds) else { return }
         let clock = ContinuousClock()
         let began = clock.now
         let finish = began.advanced(by: .seconds(seconds))
@@ -36,8 +37,10 @@ enum AuroraBenchmark {
             }
         }
 
-        NapaGraphics.renderer?.recordsTiming = true
-        log("start", ["duration": seconds, "metal": NapaGraphics.renderer != nil])
+        await NapaGraphics.shared.warmUp()
+        _ = await expect { NapaGraphics.shared.renderer != nil }
+        NapaGraphics.shared.renderer?.recordsTiming = true
+        log("start", ["duration": seconds, "metal": NapaGraphics.shared.renderer != nil])
         session.logIn(address: address, account: "native_alpha", password: "Local-Fixture-Password", remember: false)
         guard await expect({ session.user != nil && session.targets.contains { $0.serverID == "club-91" } }) else {
             log("fatal", ["reason": session.signInNotice ?? session.connectionStatus.label])
@@ -53,7 +56,7 @@ enum AuroraBenchmark {
             selectQuality(quality)
             navigate(.home)
             try? await Task.sleep(for: .milliseconds(650))
-            let metal = NapaGraphics.renderer?.takeTimings() ?? []
+            let metal = NapaGraphics.shared.renderer?.takeTimings() ?? []
             log("glass", ["quality": quality.rawValue, "gpuMs": metal.map(\.millisecond),
                           "surfaces": metal.map(\.surfaces), "pixels": metal.map(\.pixels)])
             navigate(.lobby)
@@ -71,9 +74,15 @@ enum AuroraBenchmark {
                 }
             }
             if session.room != nil {
+                frames.reset()
                 for index in 0..<4 {
                     NotificationCenter.default.post(name: .auroraBenchScroll, object: index.isMultiple(of: 2))
                     try? await Task.sleep(for: .milliseconds(420))
+                }
+                if let summary = frames.summary() {
+                    log("scroll-display", ["callbacksPerSecond": summary.callbacksPerSecond, "p95Ms": summary.p95Millis,
+                                           "p99Ms": summary.p99Millis, "lateFraction": summary.lateFraction,
+                                           "samples": summary.sampleCount])
                 }
                 if cycles.isMultiple(of: 4) && session.canLoadOlder {
                     let oldCount = session.messages.count
@@ -89,7 +98,11 @@ enum AuroraBenchmark {
                 }
                 var result: ChatSession.SendResult?
                 let content = "Aurora native stability \(cycles + 1) ✨"
-                session.send(content) { result = $0 }
+                let sentAt = clock.now
+                session.send(content) {
+                    result = $0
+                    if case .confirmed = $0 { log("ack", ["ms": millis(sentAt.duration(to: clock.now))]) }
+                }
                 if await expect({ result != nil && session.messages.contains { $0.text == content } }),
                    case .confirmed? = result {
                     messages += 1
@@ -101,10 +114,11 @@ enum AuroraBenchmark {
                     let roomID = session.room?.id
                     session.willSleep()
                     try? await Task.sleep(for: .milliseconds(700))
+                    let wokeAt = clock.now
                     session.didWake()
                     if await expect({ session.room?.id == roomID && roomID != nil && session.user != nil }) {
                         reauths += 1
-                        log("restored", ["type": session.room?.type ?? ""])
+                        log("restored", ["type": session.room?.type ?? "", "ms": millis(wokeAt.duration(to: clock.now))])
                     } else {
                         failure += 1
                         log("failure", ["stage": "reauth"])

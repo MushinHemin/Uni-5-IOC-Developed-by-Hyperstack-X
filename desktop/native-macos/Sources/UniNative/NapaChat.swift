@@ -324,7 +324,7 @@ struct NapaChat: View {
 
     private func locateRequestedMessage() {
         guard let requestedMessage, session.room != nil, !session.isLoadingOlder else { return }
-        if session.messages.contains(where: { $0.id == requestedMessage }) {
+        if session.hasLoadedMessage(requestedMessage) {
             searchingHistory = false
             jumpTarget = requestedMessage
         } else if searchRemaining > 0 && session.canLoadOlder {
@@ -382,27 +382,21 @@ struct NapaChat: View {
             Text("\(message.displayName ?? message.username) · \(NapaDate.time(message.timestamp))")
                 .font(.system(size: 12)).foregroundStyle(style.secondary)
             if let content = quotedParts(message.text) {
-                let matches = session.messages.filter { $0.id != message.id && quoteHeader(for: $0) == content.quote }
-                Group {
-                    if matches.count == 1, let target = matches.first {
-                        Button("引用 " + content.quote) { jumpTarget = target.id }
-                            .buttonStyle(.plain).help("定位到原消息")
-                    } else {
-                        Text("引用 " + content.quote)
-                    }
+                Button("引用 " + content.quote) {
+                    let matches = session.messages.lazy.filter { $0.id != message.id && quoteHeader(for: $0) == content.quote }
+                    let candidates = Array(matches.prefix(2))
+                    if candidates.count == 1, let target = candidates.first { jumpTarget = target.id }
+                    else { searchNotice = "当前加载历史中找不到唯一的引用原文。" }
                 }
+                .buttonStyle(.plain).help("定位到原消息")
                 .font(.system(size: 12)).foregroundStyle(style.secondary).lineLimit(2)
                 .padding(7)
                 .background(style.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }
             if let path = message.stickerPath {
                 AuroraServerImage(path: path, endpoint: session.endpoint, size: 112)
-            } else if let content = message.imageContent, let image = NapaImagePreview.thumbnail(id: (session.endpoint?.origin ?? "") + ":" + message.id, content: content) {
-                Button { viewingImage = message } label: {
-                    Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 330, maxHeight: 250)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain).accessibilityLabel("打开图片原图")
+            } else if let content = message.imageContent {
+                NapaMessageImage(id: message.id, content: content) { viewingImage = message }
             } else if let content = message.voiceContent {
                 Button {
                     voice.togglePlayback(id: message.id, content: content)
@@ -565,7 +559,7 @@ struct NapaChat: View {
             Label(String(format: "%02d:%02d", voice.recordingSeconds / 60, voice.recordingSeconds % 60),
                   systemImage: voice.isPaused ? "pause.circle" : "mic.fill")
                 .monospacedDigit().accessibilityLabel("录音时长")
-            recordingWaveform
+            VelocityWaveform(telemetry: voice.telemetry)
             Spacer(minLength: 0)
             Button(voice.isPaused ? "继续" : "暂停") { voice.pauseOrResume() }
             Button("取消录音") { voice.cancelRecording() }
@@ -576,21 +570,9 @@ struct NapaChat: View {
         .padding(8).napaField(radius: 10)
     }
 
-    private var recordingWaveform: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(voice.recordingLevels.suffix(25).enumerated()), id: \.offset) { _, level in
-                Capsule().fill(style.blue.opacity(0.7)).frame(width: 2, height: max(2, level * 20))
-            }
-        }
-        .frame(width: 103, height: 22, alignment: .trailing)
-        .accessibilityHidden(true)
-    }
-
     private var voicePlaybackControls: some View {
         HStack(spacing: 8) {
-            Slider(value: Binding(get: { voice.playbackPosition }, set: voice.seek(to:)),
-                   in: 0...max(0.01, voice.playbackDuration))
-                .frame(width: 110).accessibilityLabel("语音播放进度")
+            VelocityPlayhead(telemetry: voice.telemetry, seek: voice.seek(to:))
             Menu("\(voice.speed.formatted(.number.precision(.fractionLength(0...2))))×") {
                 ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { rate in
                     Button("\(rate.formatted(.number.precision(.fractionLength(0...2))))×") { voice.selectSpeed(rate) }
@@ -692,6 +674,31 @@ struct NapaChat: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+private struct VelocityWaveform: View {
+    @Environment(\.napa) private var style
+    @ObservedObject var telemetry: VoiceTelemetry
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(telemetry.recordingLevels.enumerated()), id: \.offset) { _, level in
+                Capsule().fill(style.blue.opacity(0.7)).frame(width: 2, height: max(2, level * 20))
+            }
+        }
+        .frame(width: 103, height: 22, alignment: .trailing).accessibilityHidden(true)
+    }
+}
+
+private struct VelocityPlayhead: View {
+    @ObservedObject var telemetry: VoiceTelemetry
+    let seek: (Double) -> Void
+
+    var body: some View {
+        Slider(value: Binding(get: { telemetry.playbackPosition }, set: seek),
+               in: 0...max(0.01, telemetry.playbackDuration))
+            .frame(width: 110).accessibilityLabel("语音播放进度")
     }
 }
 
