@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import SwiftUI
 import UniCacheCore
+import UniGlassEngine
 import UniMotionEngine
 import UniNativeCore
 
