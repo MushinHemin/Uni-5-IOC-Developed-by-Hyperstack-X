@@ -117,6 +117,12 @@ public final class GlassLayerView: NSView {
 
     override public func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window {
+            center.addObserver(self, selector: #selector(revealIfNeeded),
+                               name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
         needsDrawing = true
         resizeAndSchedule()
     }
@@ -124,6 +130,10 @@ public final class GlassLayerView: NSView {
     override public func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         resizeAndSchedule()
+    }
+
+    @objc private func revealIfNeeded() {
+        if window?.occlusionState.contains(.visible) == true { resizeAndSchedule() }
     }
 
     private func resizeAndSchedule() {
@@ -137,7 +147,7 @@ public final class GlassLayerView: NSView {
             surfaceLayer.drawableSize = size
             needsDrawing = true
         }
-        if needsDrawing && !isRendering { renderer.invalidate(self) }
+        if needsDrawing && !isRendering && window.occlusionState.contains(.visible) { renderer.invalidate(self) }
     }
 
     fileprivate func didScheduleDrawing() {
@@ -147,13 +157,13 @@ public final class GlassLayerView: NSView {
 
     fileprivate func didFinishDrawing() {
         isRendering = false
-        if needsDrawing && window != nil { renderer.invalidate(self) }
+        if needsDrawing && window?.occlusionState.contains(.visible) == true { renderer.invalidate(self) }
     }
 }
 
 @MainActor
 public final class GlassRenderer {
-    public static let version = "1.1"
+    public static let version = "1.2"
 
     public struct Timing: Sendable {
         public let millisecond: Double
@@ -229,7 +239,8 @@ public final class GlassRenderer {
         var submitted: [GlassLayerView] = []
         var pixels = 0
         for view in layers {
-            guard view.needsDrawing, !view.isRendering, view.window != nil, !view.isHiddenOrHasHiddenAncestor,
+            guard view.needsDrawing, !view.isRendering, view.window?.occlusionState.contains(.visible) == true,
+                  !view.isHiddenOrHasHiddenAncestor,
                   var uniforms = view.uniforms,
                   let drawable = view.surfaceLayer.nextDrawable() else { continue }
             let pass = MTLRenderPassDescriptor()

@@ -8,11 +8,24 @@ import UserNotifications
 @main
 struct UniNativeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var session = ChatSession()
+    @StateObject private var session: ChatSession
+    @StateObject private var call: UniCallController
+    @StateObject private var voice: UniVoiceSession
+
+    init() {
+        let session = ChatSession()
+        let voice = UniVoiceSession(maximumBytes: ChatSession.maximumVoiceBytes)
+        let call = UniCallController(session: session)
+        call.canUseMicrophone = { [weak voice] in voice?.captureInProgress == false }
+        voice.mayRecord = { [weak call] in call?.isActive == false }
+        _session = StateObject(wrappedValue: session)
+        _call = StateObject(wrappedValue: call)
+        _voice = StateObject(wrappedValue: voice)
+    }
 
     var body: some Scene {
         Window("Uni 5.6 Napa Valley", id: "uni-main") {
-            NapaWindow(session: session, appDelegate: appDelegate)
+            NapaWindow(session: session, appDelegate: appDelegate, call: call, voice: voice)
                 .frame(minWidth: 720, minHeight: 500)
                 .ignoresSafeArea(.container, edges: .top)
                 .background(WindowConfiguration())
@@ -29,6 +42,10 @@ struct UniNativeApp: App {
                     .keyboardShortcut("f", modifiers: .command)
             }
         }
+        Window("Uni Call", id: "uni-call") {
+            StandaloneResonanceCall(call: call)
+        }
+        .defaultSize(width: 390, height: 300)
     }
 }
 
@@ -115,8 +132,8 @@ struct NapaActions {
 struct NapaWindow: View {
     @ObservedObject var session: ChatSession
     @ObservedObject var appDelegate: AppDelegate
-    @StateObject private var call: UniCallController
-    @StateObject private var voice: UniVoiceSession
+    @ObservedObject var call: UniCallController
+    let voice: UniVoiceSession
     @StateObject private var connectionWatch = MacConnectionWatch()
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.accessibilityReduceTransparency) private var systemTransparency
@@ -147,17 +164,6 @@ struct NapaWindow: View {
     #if UNI_AURORA_BENCH
     @NapaState private var transientAppearance: AuroraAppearance?
     #endif
-
-    init(session: ChatSession, appDelegate: AppDelegate) {
-        self.session = session
-        self.appDelegate = appDelegate
-        let voice = UniVoiceSession(maximumBytes: ChatSession.maximumVoiceBytes)
-        let call = UniCallController(session: session)
-        call.canUseMicrophone = { [weak voice] in voice?.captureInProgress == false }
-        voice.mayRecord = { [weak call] in call?.isActive == false }
-        _call = StateObject(wrappedValue: call)
-        _voice = StateObject(wrappedValue: voice)
-    }
 
     private static let defaultAddress = Bundle.main.object(forInfoDictionaryKey: "UniDefaultServer") as? String ?? ""
     private var resolvedServer: String { customServer.isEmpty ? Self.defaultAddress : customServer }
@@ -302,9 +308,9 @@ struct NapaWindow: View {
                 if let overlay { overlays(overlay, size: proxy.size).zIndex(5) }
                 if let presentation = call.presentation {
                     ResonanceCallPanel(call: call, view: presentation)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(.top, 75).padding(.trailing, 21)
-                        .transition(style.motion.popup).zIndex(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 39)
+                        .transition(style.motion.callPanel).zIndex(6)
                 }
             }
             .coordinateSpace(name: "NapaStage")
@@ -312,7 +318,7 @@ struct NapaWindow: View {
         }
         .environment(\.napa, style)
         .foregroundStyle(style.ink)
-        .animation(style.motion.response, value: call.presentation != nil)
+        .animation(style.motion.callResponse, value: call.presentation != nil)
         .preferredColorScheme(classic ? .light : chosenTheme.scheme)
         .onChange(of: session.user?.id) { _, next in navigate(next == nil ? .auth : .home) }
         .onChange(of: session.room?.id) { old, next in

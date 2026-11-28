@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct UniMotion: Equatable, Sendable {
-    public static let version = "1.1"
+    public static let version = "1.2"
 
     public var speed: Double
     public var elasticity: Double
@@ -22,6 +22,18 @@ public struct UniMotion: Equatable, Sendable {
     public var mediaZoom: Animation? {
         reduced ? nil : .interactiveSpring(response: 0.28 / speed, dampingFraction: 0.96 - elasticity * 0.26,
                                             blendDuration: 0.10 / speed)
+    }
+
+    public var callResponse: Animation? {
+        reduced ? nil : .interactiveSpring(response: 0.32 / speed,
+                                            dampingFraction: 0.96 - 0.23 * elasticity,
+                                            blendDuration: 0.12 / speed)
+    }
+
+    public var callPanel: AnyTransition {
+        reduced ? .identity : .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: -12)).combined(with: .scale(scale: 0.97, anchor: .top)),
+            removal: .opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
     }
 
     public var page: AnyTransition {
