@@ -44,6 +44,44 @@ public final class UniEditorFormatting: ObservableObject {
         }
     }
 
+    public func setAlignment(_ alignment: NSTextAlignment) {
+        guard let editor, let storage = editor.textStorage else { return }
+        editor.window?.makeFirstResponder(editor)
+        let selection = editor.selectedRange()
+        let paragraph = (storage.string as NSString).paragraphRange(for: selection)
+        if paragraph.length > 0 {
+            edit(paragraph) { _, attributes in
+                attributes = self.aligned(attributes, to: alignment)
+            }
+        }
+        editor.typingAttributes = aligned(editor.typingAttributes, to: alignment)
+    }
+
+    public func clearInlineFormatting() {
+        guard let editor else { return }
+        editor.window?.makeFirstResponder(editor)
+        let selection = editor.selectedRange()
+        guard selection.length > 0 else { return }
+        edit(selection) { _, attributes in
+            let block = (attributes[.uniBlock] as? String)
+                .flatMap(UniEditorMarkup.Block.init(rawValue:)) ?? .paragraph
+            attributes[.font] = block.attributes[.font]
+            attributes[.underlineStyle] = nil
+            attributes[.strikethroughStyle] = nil
+            attributes[.uniCode] = nil
+        }
+    }
+
+    private func aligned(_ attributes: [NSAttributedString.Key: Any],
+                         to alignment: NSTextAlignment) -> [NSAttributedString.Key: Any] {
+        let current = attributes[.paragraphStyle] as? NSParagraphStyle
+        let paragraph = current?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        var adjusted = attributes
+        adjusted[.paragraphStyle] = paragraph
+        return adjusted
+    }
+
     public func setLink(_ value: String) -> Bool {
         guard let url = UniEditorMarkup.safeLink(value), let editor, editor.selectedRange().length > 0 else { return false }
         edit(editor.selectedRange()) { _, attributes in attributes[.link] = url }
@@ -81,11 +119,13 @@ public final class UniEditorFormatting: ObservableObject {
         guard let editor, let storage = editor.textStorage, NSMaxRange(range) <= storage.length,
               editor.shouldChangeText(in: range, replacementString: nil) else { return }
         let previous = storage.attributedSubstring(from: range)
+        let selections = editor.selectedRanges
         editor.undoManager?.registerUndo(withTarget: self) { owner in
             owner.applyEdit(range, replacement: previous)
         }
         storage.replaceCharacters(in: range, with: replacement)
         editor.didChangeText()
+        editor.selectedRanges = selections
     }
 
     private func apply(_ format: Format, to current: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {

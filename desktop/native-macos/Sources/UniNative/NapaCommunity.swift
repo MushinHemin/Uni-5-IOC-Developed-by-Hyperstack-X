@@ -382,9 +382,13 @@ struct NapaForum: View {
                     toolbarButton("1. 列表", label: "编号列表") { formatting.setBlock(.ordered) }
                     toolbarButton("引用") { formatting.setBlock(.quote) }
                     toolbarButton("代码") { formatting.setBlock(.code) }
+                    toolbarButton("左", label: "左对齐") { formatting.setAlignment(.left) }
+                    toolbarButton("中", label: "居中") { formatting.setAlignment(.center) }
+                    toolbarButton("右", label: "右对齐") { formatting.setAlignment(.right) }
                     toolbarButton("链接") { input = ""; inputMode = .link }
                     toolbarButton("图片") { importingImage = true }
                         .disabled(session.isUploadingPostImage)
+                    toolbarButton("清除", label: "清除格式") { formatting.clearInlineFormatting() }
                     toolbarButton("Markdown") { input = ""; inputMode = .markdown }
                     toolbarButton("↶", label: "撤销") { formatting.undo() }
                     toolbarButton("↷", label: "重做") { formatting.redo() }
