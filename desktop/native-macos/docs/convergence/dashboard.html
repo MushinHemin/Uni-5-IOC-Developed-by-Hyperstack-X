@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uni Native · Convergence</title>
+<style>
+:root{color-scheme:light dark;--page:#edf1f5;--card:#fff;--line:#cbd4df;--ink:#182738;--muted:#4e5e72;--blue:#165ccc;--soft:#e3edfc}
+@media(prefers-color-scheme:dark){:root{--page:#17212d;--card:#202e3d;--line:#46586e;--ink:#edf2fb;--muted:#bac8da;--blue:#9ac3ff;--soft:#2e4260}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:1400px;padding:30px clamp(16px,4vw,52px) 75px;margin:auto}
+h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.045em;margin:.2em 0}p{color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:25px 0}
+article,fieldset,details{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:15px}
+article strong{font-size:25px;letter-spacing:-.025em}article ul{list-style:none;margin:8px 0;padding:0;font-size:13px}article li{display:flex;justify-content:space-between;gap:10px}progress{width:100%;accent-color:var(--blue)}
+fieldset{display:flex;margin:8px 0 15px;gap:10px;flex-wrap:wrap}label{display:flex;align-items:center;gap:5px}input,select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;min-height:32px;font:inherit;padding:3px 7px}
+#domains{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 18px}.chip{background:var(--soft);padding:2px 8px;border-radius:8px;color:var(--blue);font-size:13px}
+#rows{display:grid;gap:7px}summary{cursor:pointer;font-weight:650}summary .meta{font-weight:400;color:var(--muted)}dl{display:grid;grid-template-columns:minmax(75px,155px) 1fr;gap:8px;margin:15px 0 0;font-size:13px}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}a{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+<h1>Uni Native · Convergence</h1>
+<p>0.7.0 收敛台账。每项独立验收，历史分母固定。点击条目可查看源码、证据和对应提交。</p>
+<section class="cards" id="stats" aria-label="四套矩阵统计"></section>
+<h2>按领域查看</h2>
+<fieldset><legend>筛选工作项</legend>
+<label>矩阵 <select id="scope"><option value="">全部</option></select></label>
+<label>领域 <select id="domain"><option value="">全部</option></select></label>
+<label>状态 <select id="state"><option value="">全部</option></select></label>
+<label>优先级 <select id="priority"><option value="">全部</option></select></label>
+<label>搜索 <input id="query" type="search" placeholder="编号、动作、证据"></label>
+</fieldset>
+<p id="count" aria-live="polite"></p>
+<div id="domains"></div>
+<div id="rows"></div>
+</main>
+<script id="audit" type="application/json">__EMBED_AUDIT_DATA__</script>
+<script>
+const {scopes,statuses,complete} = JSON.parse(document.getElementById('audit').textContent);
+const rows = Object.entries(scopes).flatMap(([scope,items]) => items.map(item => ({...item,scope})));
+const element = id => document.getElementById(id);
+const node = (tag,text) => Object.assign(document.createElement(tag), {textContent:text});
+const eligible = row => row['分母'] === '是';
+const done = row => row['状态'] === complete;
+const percentage = (value,total) => (total ? value*100/total : 0).toFixed(2)+'%';
+for (const [scope,items] of Object.entries(scopes)) {
+  const included = items.filter(eligible);
+  const passed = included.filter(done).length;
+  const original = included.filter(row => row['初始状态'] === complete).length;
+  const article = document.createElement('article');
+  article.append(node('h2',scope),node('strong',passed+' / '+included.length),node('div','实测验收率 '+percentage(passed,included.length)+' · 净增长 '+(passed-original)));
+  const bar = document.createElement('progress');
+  bar.max = included.length;
+  bar.value = passed;
+  bar.setAttribute('aria-label',scope+'实测验收率');
+  const lines = document.createElement('ul');
+  const counts = [['原始总数',items.length],['冻结分母',included.length],['基线完整实测',original],...statuses.map(status => [status,included.filter(row => row['状态']===status).length])];
+  for (const [label,count] of counts) {
+    const line = document.createElement('li');
+    line.append(node('span',label),node('b',count));
+    lines.append(line);
+  }
+  article.append(bar,lines);
+  element('stats').append(article);
+}
+const column = id => ({scope:'scope',domain:'功能域',state:'状态',priority:'优先级'})[id];
+for (const id of ['scope','domain','state','priority']) {
+  const choices = [...new Set(rows.map(row => row[column(id)]).filter(Boolean))].sort();
+  for (const value of choices) {
+    const option = node('option',value);
+    option.value = value;
+    element(id).append(option);
+  }
+  element(id).addEventListener('change',render);
+}
+element('query').addEventListener('input',render);
+function render() {
+  const query = element('query').value.trim().toLowerCase();
+  const filtered = rows.filter(row => ['scope','domain','state','priority'].every(id => !element(id).value || row[column(id)] === element(id).value))
+                       .filter(row => !query || Object.values(row).some(value => String(value).toLowerCase().includes(query)));
+  const pending = filtered.filter(row => eligible(row) && !done(row));
+  element('count').textContent = filtered.length+' 条匹配 · '+pending.length+' 条待完成或待验';
+  const domains = new Map();
+  for (const row of pending) domains.set(row['功能域'],(domains.get(row['功能域'])||0)+1);
+  element('domains').replaceChildren(...Array.from(domains, ([domain,count]) => {
+    const chip = node('span',domain+' '+count);
+    chip.className = 'chip';
+    return chip;
+  }));
+  element('rows').replaceChildren(...filtered.map(row => {
+    const details = document.createElement('details');
+    const summary = node('summary',row.ID+' · '+row['目标单位']+' ');
+    const meta = node('span',row.scope+' / '+row['状态']+(row['优先级']?' / '+row['优先级']:''));
+    meta.className = 'meta';
+    summary.append(meta);
+    const attributes = document.createElement('dl');
+    for (const [label,value] of Object.entries(row)) {
+      if (value && !['ID','scope','目标单位','状态','优先级'].includes(label)) {
+        attributes.append(node('dt',label),node('dd',value));
+      }
+    }
+    details.append(summary,attributes);
+    return details;
+  }));
+}
+render();
+</script>
+</body>
+</html>

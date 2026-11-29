@@ -1,0 +1,491 @@
+﻿优先级,ID,矩阵,业务域,目标,状态,待办,Web 锚点,Native 锚点
+P0,U094,UI,管理,清空历史及确认弹层,尚未实现,无原生 UI,public/index.html:5425 · #adminClearHistory,—
+P0,U095,UI,管理,群组远端删除单元,尚未实现,无原生 UI,public/index.html:11382 · admin delete room,—
+P0,U096,UI,管理,改名与密码材料字段,尚未实现,无原生写入视图,public/index.html:5489 · #adminPasswordForm,—
+P0,U097,UI,管理,审核改名、举报跳转和审批面板,尚未实现,无原生页面组件,public/index.html:11170 · admin handle report,—
+P0,U098,UI,管理,表情审核和文件维护面板,尚未实现,无原生页面组件,public/index.html:11059 · admin cleanup post images,—
+P0,U121,UI,聊天,消息右键朗读菜单项,尚未实现,Native 系统菜单没有朗读条目,public/index.html:9395 · function openMessageMenu,—
+P0,I090,交互,管理,选择/确认删除群组,尚未实现,原生无确认流程,public/index.html:11382 · admin delete room,—
+P0,I091,交互,管理,清空消息历史确认,尚未实现,原生缺入口，未对真实数据库执行,public/index.html:5425 · #adminClearHistory,—
+P0,I092,交互,管理,审核举报、重命名和表情结果,尚未实现,原生缺完整管理员操作,public/index.html:11170 · admin handle report,—
+P0,I093,交互,管理,重置他人密码确认,尚未实现,原生缺入口，未输入用户密码,public/index.html:5489 · #adminPasswordForm,—
+P0,I108,交互,聊天,右键朗读及语音结束复位,尚未实现,Native 没有对应消息朗读动作,public/index.html:9280 · function readMessage,—
+P0,F031,功能,聊天,管理员生成和显示建群码,尚未实现,原生管理入口未接邀请码生成/展示完整链,server.js:86 · groupInvite,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:395 · case .admin
+P0,F042,功能,聊天,聊天打字提示,尚未实现,Web 有发送、撤销及接收显示；Native 源码无 typing 入口,public/index.html:11549 · socket.emit('typing',—
+P0,F111,功能,管理,清空历史管理操作,尚未实现,不存在原生入口，该功能不在真实库执行,public/index.html:5425 · #adminClearHistory,—
+P0,F112,功能,管理,删除聊天组,尚未实现,Native 未接该写操作,public/index.html:11382 · admin delete room,—
+P0,F113,功能,管理,修改用户昵称,尚未实现,Native 管理端没接用户修正入口,public/index.html:5481 · #adminRenameForm,—
+P0,F114,功能,管理,重置他人密码,尚未实现,没有原生操作，未触及真实密码,public/index.html:5489 · #adminPasswordForm,—
+P0,F115,功能,管理,审核改名申请,尚未实现,缺审核队列与通过/拒绝,public/index.html:11338 · admin decide rename,—
+P0,F116,功能,管理,举报队列与查看原帖,尚未实现,缺 Native 审核队列与跳转,public/index.html:8330 · admin open reported post,—
+P0,F117,功能,管理,处理举报及关联删除/限制,尚未实现,缺处理 UI/事件，原生普通删除另计,public/index.html:11170 · admin handle report,—
+P0,F118,功能,管理,表情创作者审批,尚未实现,缺原生后台交互,public/index.html:11230 · admin decide sticker creator,—
+P0,F119,功能,管理,官方表情投稿审核,尚未实现,缺原生后台交互,public/index.html:11299 · admin decide sticker submission,—
+P0,F120,功能,管理,孤立帖子图片维护,尚未实现,未看到维护入口或事件,public/index.html:11059 · admin cleanup post images,—
+P0,F142,功能,聊天,消息朗读,尚未实现,Web SpeechSynthesis；原生没有这项业务入口,public/index.html:9280 · function readMessage,—
+P0,A117,动画,聊天,长按/二级反应菜单进入退出,尚未实现,系统交互与动画不可视为 Web 动画,public/index.html:5509 · reactionPicker,desktop/native-macos/Sources/UniNative/NapaChat.swift:145 · .contextMenu
+P1,I003,交互,账号,空昵称与密码长度输入反馈,部分实现,Web required 与服务清洗，Native 界面与服务并行校验,public/index.html:5057 · #usernameInput,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:163 · func register
+P1,I005,交互,账号,按 Enter 从账号切密码,部分实现,Native 明示下一字段，Web 表单键盘提交行为需专项可区分,public/index.html:5053 · #accountInput,desktop/native-macos/Sources/UniNative/NapaLogin.swift:56 · .onSubmit
+P1,I007,交互,账号,忙碌时禁用表单,部分实现,Native spinner、Web 按钮状态和传输窗口不同,public/index.html:5058 · #authSubmit,desktop/native-macos/Sources/UniNative/NapaLogin.swift:81 · .disabled(isBusy)
+P1,I011,交互,账号,断网时避免排队发送认证,部分实现,堆叠和自动重连路径不同,public/index.html:5911 · Never retain mutations,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:172 · private func authenticate
+P1,I012,交互,账号,网络恢复后保持原会话,部分实现,源合同相容，Web 重连恢复入口和待发策略不同,public/index.html:7758 · socket.on('connect',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:325 · private func resumeIfPossible
+P1,I016,交互,主页,卡片 Hover 凸起及可点区域,部分实现,Native 不完全匹配 Web Pointer 轨迹，动画另计,public/index.html:2235 · .home-card:hover,desktop/native-macos/Sources/UniNative/NapaPages.swift:217 · .animation(style.spring
+P1,I022,交互,大厅,过期建群码提示及更新,部分实现,原生输入、服务端错误存在，管理员刷新码未接,public/index.html:7745 · updateCreateRoomMode,desktop/native-macos/Sources/UniNative/NapaPages.swift:384 · session.createGroup
+P1,I026,交互,群聊,失联后重试幂等,部分实现,同 ID 原则一致，界面重试、输入和 ACK 队列不同,public/index.html:9325 · sendReliableMessage,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:724 · func retryUnconfirmed
+P1,I028,交互,群聊,滚轮向上加载历史并保持锚点,部分实现,Native 与 Web 用不同列表算法，截图不能证明滚动回弹,public/index.html:1007 · history,desktop/native-macos/Sources/UniNative/NapaChat.swift:19 · private var thread
+P1,I029,交互,群聊,滚动时已读/新消息浮层,部分实现,悬浮胶囊、未读起点和桌面滚动差异,public/index.html:4957 · #newMessageBtn,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:366 · func markRead(through
+P1,I030,交互,群聊,原地回到新消息底部,部分实现,原生 ScrollViewReader，不同提示,public/index.html:4957 · #newMessageBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:247 · thread-end
+P1,I032,交互,群聊,群聊/私聊跳转及退出,部分实现,Web 返回大厅，此轮 Native 返回首页,public/index.html:4938 · #chatHomeOpen,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:464 · func leaveChat
+P1,I033,交互,群聊,别人的消息右键一级菜单,部分实现,Native 实测系统菜单，Web 自绘空间/子菜单不同,public/index.html:5508 · #messageMenu,desktop/native-macos/Sources/UniNative/NapaChat.swift:145 · .contextMenu
+P1,I036,交互,群聊,右键引用本条插入预览,部分实现,Web 的预览布局和原生字符串拼接不同,public/index.html:4966 · #quotePreviewClose,desktop/native-macos/Sources/UniNative/NapaChat.swift:660 · func quoteHeader
+P1,I037,交互,群聊,引用点击寻找老消息,部分实现,已加载唯一匹配，缺所有旧消息目标路径,public/index.html:9063 · function appendMessage,desktop/native-macos/Sources/UniNative/NapaChat.swift:666 · func quotedParts
+P1,I038,交互,群聊,Reaction Hover/右键二级菜单,部分实现,两端层级结构不同，多级 hover 未全验,public/index.html:5509 · #reactionPicker,desktop/native-macos/Sources/UniNative/NapaChat.swift:731 · struct NapaReactions
+P1,I040,交互,群聊,显示打字/离开清理,部分实现,接收有映射，发送与清理时机需对照,public/index.html:11549 · socket.emit('typing',—
+P1,I041,交互,群聊,按 @ 打开/导航在线建议并插入,部分实现,原生可点击建议，键盘路由和停靠行为不同,public/index.html:4977 · #mentionBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:764 · struct NapaMention
+P1,I043,交互,图片,拖入与粘贴图片,部分实现,SwiftUI drop 及 NSTextView paste，浏览器格式/入队不同,public/index.html:4987 · #imageInput,desktop/native-macos/Sources/UniNative/NapaChat.swift:870 · class AuroraPasteEditor
+P1,I045,交互,图片,点击大图、拖动和缩放,部分实现,Web 新窗口，Native 自有查看，事件不同,public/index.html:1018 · chat-img,desktop/native-macos/Sources/UniNative/NapaImages.swift:213 · func setZoom
+P1,I048,交互,语音,语音暂停、继续与预听,部分实现,不同录音 UI 程序流,public/index.html:11711 · function stopRecording,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:110 · func cancelRecording
+P1,I049,交互,语音,拖动进度和倍速播放,部分实现,浏览器默认控件与原生播放条差异,public/index.html:1105 · audio,desktop/native-macos/Sources/UniNative/NapaChat.swift:694 · struct VelocityPlayhead
+P1,I051,交互,表情,表情面板分类、上传、移除,部分实现,可选目录，缺完整上传、删除和审批路径,public/index.html:4609 · sticker-tab,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker
+P1,I052,交互,表情,提交创作者申请及审核结果,尚未实现,Native 无此操作,public/index.html:10561 · apply sticker creator,—
+P1,I053,交互,搜索,打开搜索并获取初始焦点,部分实现,两端有弹层，Web 聚焦和 Native 弹出初始状态需独立区分,public/index.html:6908 · function openSearchModal,desktop/native-macos/Sources/UniNative/NapaPanels.swift:317 · struct NapaSearch
+P1,I054,交互,搜索,输入节流/结果刷新,部分实现,同后端，节流和范围不同,public/index.html:6854 · renderSearchResults,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:658 · func search
+P1,I056,交互,搜索,点击消息结果并滚动定位,部分实现,旧游标/未加载目标与焦点不同,public/index.html:6977 · function openSearchTarget,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type
+P1,I057,交互,搜索,Esc 关闭及恢复焦点,部分实现,鼠标关闭存在，Web dialog focus restore 无逐项对照,public/index.html:5536 · #searchClose,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:470 · func closeOverlay
+P1,I061,交互,通知,筛选未读/类别,部分实现,Web 两态，Native 另有聊天/社区/系统,public/index.html:4460 · filter-pill,desktop/native-macos/Sources/UniNative/NapaPanels.swift:191 · struct NapaNotifications
+P1,I062,交互,通知,对话框 Tab 环、背景 inert,部分实现,原生封装导航/焦点，Web 明确 inert 限制与回焦,public/scripts/napa-optics.js:27 · MutationObserver,desktop/native-macos/Sources/UniNative/NapaPanels.swift:4 · struct NapaOverlayFrame
+P1,I064,交互,公告,一键全部公告已读,尚未实现,原生未接相应发送,public/index.html:5563 · #bulletinMarkAll,—
+P1,I065,交互,资料,改头像先裁剪再确认,尚未实现,原生无上传/裁剪,public/index.html:5785 · #avatarCropConfirm,—
+P1,I067,交互,资料,替换封面/重置,尚未实现,原生无写入,public/index.html:5613 · #bannerReset,—
+P1,I068,交互,资料,提交改名、查看审核,尚未实现,原生无完整链路,public/index.html:5628 · #renameSubmit,—
+P1,I074,交互,论坛,删除前确认及同步消失,部分实现,真实删除同步覆盖，Web 与 Native 确认界面不同,public/index.html:10062 · delete forum post,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:476 · func deletePost
+P1,I075,交互,论坛,回复父评论并取消返焦点,部分实现,父 ID 和回复状态有，焦点返回未证等价,public/index.html:5282 · #forumReplyCancel,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:593 · func comment(on
+P1,I077,交互,论坛,帖子举报提交/取消,尚未实现,原生缺举报用户流程,public/index.html:5764 · #reportSubmit,—
+P1,I078,交互,编辑器,打开、可编辑正文和关闭,部分实现,两端已截图工具条和正文，关闭/恢复机制不同,public/index.html:5254 · #forumComposeOpen,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:295 · func closeEditor
+P1,I079,交互,编辑器,键盘多格式选区与恢复,部分实现,Markdown/NSAttributedString 与 contenteditable 程序交互不同,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:23 · func toggle(_ format
+P1,I080,交互,编辑器,插入 URL 并清理坏 scheme,部分实现,原生安全校验有，提示与选区状态不同,public/index.html:5329 · #forumLinkApply,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47 · func setLink
+P1,I082,交互,编辑器,预览后返回同一选择位置,部分实现,原生有预览，保留选区行为未经验证,public/index.html:5324 · #forumPreviewToggle,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:135 · 预览
+P1,I083,交互,编辑器,关闭后重新打开草稿,部分实现,恢复时机与冲突提示不同,public/index.html:5301 · #forumDraftRestore,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:275 · func restoreNewDraft
+P1,I084,交互,编辑器,草稿暂不加载、丢弃确认,部分实现,自动恢复差异，缺同样交互分支,public/index.html:5303 · #forumDraftLater,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:295 · func closeEditor
+P1,I085,交互,工作台,切换工作台分类并打开原帖,部分实现,分类和跳转有，精确评论位置差异,public/index.html:3213 · workspace-tab,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:506 · func open(_ id
+P1,I089,交互,管理,管理概览刷新与失败反馈,部分实现,有概览，但 Web 边界提示及操作分支较多,public/index.html:5419 · #adminRefresh,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:518 · struct NapaAdmin
+P1,I094,交互,通话,呼叫、取消和接受来电,部分实现,Native 合成状态机与设备释放，Web↔Native 本轮未验,public/index.html:5837 · uni-call-accept,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:127 · func accept
+P1,I095,交互,通话,挂断及双方 UI 清理,部分实现,原生流程存在，WebRTC 真实硬件未验,public/index.html:5834 · uni-call-danger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:155 · func end
+P1,I096,交互,通话,静音及电平外观变化,部分实现,静音可用，前后电平波纹和边界需对测,public/index.html:5827 · uni-call-button,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:174 · func toggleMute
+P1,I098,交互,通话,调整通话接收增益,尚未实现,Native 无等价滑杆,public/index.html:5895 · #uniCallVolume,—
+P1,I099,交互,通话,折叠并恢复呼叫岛,部分实现,原生浮窗架构与 Web 胶囊不同,public/index.html:5857 · uni-call-collapse,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P1,I100,交互,设置,打开设置、关闭返回原页,部分实现,双方开场观察，Web 版采用不同覆层结构,public/index.html:699 · settings-toggle-btn,desktop/native-macos/Sources/UniNative/NapaPanels.swift:38 · struct NapaPreferences
+P1,I101,交互,设置,调整玻璃强度且持久化,部分实现,同类设置，数值材料参数含义不同,public/index.html:5654 · #glassRange,desktop/native-macos/Sources/UniNative/NapaPanels.swift:106 · 液态玻璃效果强度
+P1,I102,交互,设置,浅/深切换并持久化,部分实现,两端均截图浅暗输入，持久化与状态色专项待办,public/index.html:1630 · segment-btn,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:437 · func toggleTheme
+P1,I103,交互,设置,系统减少动画与透明度,部分实现,相关系统路径不同，浏览器 media 与 macOS 环境,public/index.html:5662 · #transparencyMode,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:150 · systemMotion
+P1,I104,交互,设置,用户切换前确认与取消,部分实现,系统 Sheet 与 Web 互有不同,public/index.html:5574 · #switchUserConfirm,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:224 · .confirmationDialog
+P1,I105,交互,布局,桌面窗口缩放流式重新布局,部分实现,Web 的小屏布局及原生最小窗不同，尚无相同宽度序列,public/index.html:3945 · @media (max-width,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:42 · .defaultSize
+P1,I109,交互,编辑器,编辑器左对齐,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5319 · data-editor-command=""justifyLeft""",—
+P1,I110,交互,编辑器,编辑器居中,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5320 · data-editor-command=""justifyCenter""",—
+P1,I111,交互,编辑器,编辑器右对齐,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5321 · data-editor-command=""justifyRight""",—
+P1,I112,交互,编辑器,编辑器清除格式,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5325 · data-editor-command=""removeFormat""",—
+P1,F004,功能,账号,账号字符限制及错误,部分实现,Web 清理输入与 Native 拒绝校验的时机不同,server.js:3698 · validateAuthPayload,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:145 · func normalizedAccount
+P1,F009,功能,账号,密码不混入离线 Socket 队列,部分实现,Native 不用 Web Socket.IO 排队机制，有独立重连内存凭证和恢复路径,public/index.html:5911 · Never retain mutations,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:172 · private func authenticate
+P1,F010,功能,账号,锁定期间错误及禁言,部分实现,服务端权威限制，Native 的剩余 UI 入口和管理反馈差异,public/index.html:5931 · isBanned,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:997 · case ""messageError"""
+P1,F011,功能,账号,跨网络自动重连,部分实现,原生退避和地区路由恢复不同于 Web 显示路径，断连回归已做,public/index.html:7774 · socket.on('disconnect',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:291 · func networkChanged
+P1,F014,功能,资料,上传自定义头像,尚未实现,原生显示头像，有缓存，缺上传流程,public/index.html:5591 · #avatarUpload,—
+P1,F015,功能,资料,头像裁剪拖动与倍率,尚未实现,Native 头像视图只有展示,public/index.html:5780 · #avatarCropScale,—
+P1,F016,功能,资料,重设头像,尚未实现,未找到 avatar reset 业务发送或按钮,public/index.html:5593 · #avatarReset,—
+P1,F017,功能,资料,选择预览和上传个人封面,尚未实现,原生读封面，缺选择上传,public/index.html:5612 · #bannerUpload,—
+P1,F018,功能,资料,重置用户封面,尚未实现,未接 profile banner reset,public/index.html:5613 · #bannerReset,—
+P1,F019,功能,资料,申请更改显示名,尚未实现,未接 rename display name,public/index.html:5628 · #renameSubmit,—
+P1,F020,功能,资料,读取改名审批状态,尚未实现,未接 get rename status,public/index.html:7835 · rename status,—
+P1,F021,功能,资料,资料社区摘要,部分实现,优先显示个人信息，缺 Web 细分摘要和联动,public/index.html:6538 · function renderUserProfileCommunity,desktop/native-macos/Sources/UniNative/NapaPanels.swift:276 · struct NapaProfile
+P1,F024,功能,资料,按 Stars 排序大厅,部分实现,原生聊天成员排序可见，尚需核对大厅和并列次序,public/index.html:4915 · #sortUsersByStars,desktop/native-macos/Sources/UniNative/NapaChat.swift:794 · enum NapaDate
+P1,F034,功能,聊天,聊天 UTF-16 长度与行尾,部分实现,编码校验共享服务，Native 输入和长度反馈不同,public/index.html:4994 · #input,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:685 · func send(_ text
+P1,F036,功能,聊天,阅读历史时新消息胶囊与跳转,部分实现,Web 有明确的新消息按钮；Native 有回执与滚动辅助，触发状态不同,public/index.html:4957 · #newMessageBtn,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:366 · func markRead(through
+P1,F040,功能,聊天,ACK 失联后重试及服务去重,部分实现,有同 ID 重试与失联恢复，Web 相同 UI 按钮及多媒体队列行为有差异,public/index.html:9325 · sendReliableMessage,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:724 · func retryUnconfirmed
+P1,F043,功能,聊天,@ 提及选择与替换,部分实现,可选在线人名，键盘交互与搜索组织不同,public/index.html:4977 · #mentionBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:764 · struct NapaMention
+P1,F046,功能,聊天,原消息引用定位,部分实现,已加载且内容唯一时寻找，缺旧消息歧义保真,public/index.html:3156 · reply,desktop/native-macos/Sources/UniNative/NapaChat.swift:386 · let matches = session.messages.lazy
+P1,F049,功能,聊天,Reaction 参与者提示,部分实现,原生汇总，展示内容和悬浮细节不同,public/index.html:7980 · reaction:update,desktop/native-macos/Sources/UniNative/NapaChat.swift:731 · struct NapaReactions
+P1,F054,功能,图片,图片大图及原始内容,部分实现,Web 新标签原图，Native 自有查看器并可保存,public/index.html:1018 · chat-img,desktop/native-macos/Sources/UniNative/NapaImages.swift:78 · struct NapaMessageImage
+P1,F055,功能,语音,录制并发送语音消息,部分实现,AAC 路径及权限保护，Web 格式和设备未全验,public/index.html:4981 · #voiceBtn,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:75 · func startRecording
+P1,F056,功能,语音,播放语音消息,部分实现,原生多档倍速，不全覆盖旧浏览器容器,public/index.html:1105 · audio,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:219 · func play
+P1,F057,功能,语音,暂停取消与失败恢复,部分实现,不同草稿生命周期，实物设备未授权,public/index.html:11711 · function stopRecording,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:110 · func cancel
+P1,F059,功能,表情,官方/个人/创作者分页和分类,部分实现,原生分类功能有限，缺 Web 全组状态,public/index.html:4609 · sticker-tab,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker
+P1,F060,功能,表情,上传个人表情包资源,尚未实现,原生发送已有表情，无上传入口,public/index.html:4988 · #stickerUploadInput,—
+P1,F061,功能,表情,移除个人表情,尚未实现,未接删除,public/index.html:10473 · socket.emit('delete sticker',—
+P1,F062,功能,表情,申请官方表情创作者,尚未实现,无相应表单和事件,public/index.html:10561 · apply sticker creator,—
+P1,F063,功能,表情,提交官方表情,尚未实现,无官方投稿,public/index.html:4989 · #stickerOfficialInput,—
+P1,F065,功能,搜索,按类型过滤搜索,部分实现,原生全局请求，缺全部可选搜索范围,public/index.html:4454 · search-scope,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:658 · func search
+P1,F067,功能,搜索,跳到群聊或私聊消息,部分实现,需已加载或能打开目标，Web 目标消息滚动路由有差异,public/index.html:8704 · open private chat,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type
+P1,F068,功能,搜索,跳到用户与公告,部分实现,公告打开信箱和单条锚点不同,public/index.html:7976 · search results,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type
+P1,F083,功能,社区,论坛举报原因与补充提交,尚未实现,Native 缺 reporter UI 和 report forum post,public/index.html:5751 · #reportForm,—
+P1,F084,功能,编辑器,粗体/斜体和下划线,部分实现,基于 Markdown/NSAttributedString，选区行为并非浏览器 contenteditable,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:6 · public enum Format
+P1,F087,功能,编辑器,项目/编号列表,部分实现,原生语义，缺多级与游标连续性专项,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNativeEditor/EditorMarkup.swift:12 · case bullet
+P1,F088,功能,编辑器,引用块及代码,部分实现,代码块与内联转换差异，按交互矩阵验证,public/index.html:5308 · data-editor-command,"desktop/native-macos/Sources/UniNativeEditor/EditorMarkup.swift:11 · quote = ""blockquote"""
+P1,F089,功能,编辑器,链接插入与回显,部分实现,原生 URL 校验、NSAttributedString，光标和撤销需对测,public/index.html:5322 · #forumLinkInsert,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:32 · 链接
+P1,F092,功能,编辑器,本地草稿自动保存与恢复,部分实现,Native 原生草稿、不同恢复确认和冲突分支,public/index.html:5301 · #forumDraftRestore,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:275 · func restoreNewDraft
+P1,F093,功能,编辑器,丢弃组织化草稿,部分实现,Native 可取消和存储，部分 Web 确认入口缺失,public/index.html:5302 · #forumDraftDiscard,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:295 · func closeEditor
+P1,F099,功能,工作台,社区草稿入口,部分实现,原生本地草稿管理与 Web 多草稿提示不完全一致,public/index.html:3213 · workspace-tab,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace
+P1,F104,功能,通知,点击导航至精确目标,部分实现,房间和帖子路由，旧消息、评论锚点差异,public/index.html:7927 · notification:new,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type
+P1,F107,功能,公告,公告全部已读,尚未实现,未找到批量公告已读原生事件,public/index.html:5563 · #bulletinMarkAll,—
+P1,F109,功能,管理,管理员状态概览/在线/用户/房间,部分实现,原生概览字段小于 Web，各写操作分列,public/index.html:7839 · admin get dashboard,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:627 · func refreshAdmin
+P1,F121,功能,通话,拨出一对一语音,部分实现,原生 RTC + 真实 SDP/ICE，合成 Native↔Native 回归；Web↔Native 本轮未验证,public/index.html:4928 · #privateCallOpen,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P1,F122,功能,通话,接受来电,部分实现,合成状态机覆盖，真实声学未验,public/index.html:5837 · uni-call-accept,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:127 · func accept
+P1,F123,功能,通话,拒接来电,部分实现,多端与清理路径对照不足,public/index.html:5834 · uni-call-danger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:155 · func end()
+P1,F124,功能,通话,挂断/取消/断线,部分实现,合成资源生命周期通过，外网重连未测,public/index.html:5834 · uni-call-danger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:155 · func end()
+P1,F125,功能,通话,麦克风静音与恢复,部分实现,真实硬件 DSP 未验,public/index.html:5827 · uni-call-button,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:174 · func toggleMute
+P1,F126,功能,通话,声音电平及音量波纹,部分实现,原生实际音量事件但 Web 显示样式不同,public/index.html:5893 · uniCallVolume,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:101 · level
+P1,F129,功能,通话,接收音量控制,部分实现,Native 设备/静音覆盖，缺等价独立远端音量滑块,public/index.html:5895 · #uniCallVolume,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P1,F130,功能,通话,通话时长与链路提示,部分实现,原生有计时和延迟，质量指标阈值待对测,"public/index.html:5821 · data-call=""time""",desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:33 · view.startedAt
+P1,F131,功能,通话,通话最小化和重新展开,部分实现,原生小窗/呼叫岛结构不同，逐状态视觉未验,public/index.html:5857 · uni-call-collapse,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P1,F133,功能,设置,液态玻璃强度,部分实现,同目标但合成路径参数含义有差异,public/index.html:5654 · #glassRange,desktop/native-macos/Sources/UniNative/NapaPanels.swift:106 · 液态玻璃效果强度
+P1,F134,功能,设置,透明度辅助功能,部分实现,Native 结合系统，选项及过渡有差异,public/index.html:5662 · #transparencyMode,desktop/native-macos/Sources/UniNative/NapaPanels.swift:119 · 减少透明度
+P1,F135,功能,设置,消息提示音,部分实现,原生系统音和 Web 合成提示音不同,public/index.html:5673 · #soundToggle,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:369 · NSSound
+P1,F143,功能,编辑器,编辑器左对齐,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5319 · data-editor-command=""justifyLeft""",—
+P1,F144,功能,编辑器,编辑器居中,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5320 · data-editor-command=""justifyCenter""",—
+P1,F145,功能,编辑器,编辑器右对齐,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5321 · data-editor-command=""justifyRight""",—
+P1,F146,功能,编辑器,编辑器清除格式,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5325 · data-editor-command=""removeFormat""",—
+P2,I006,交互,账号,按 Enter 提交密码,已实现但未实际验证,源码是安全文本输入提交，真实截图采用按钮,public/index.html:8349 · loginForm.addEventListener,desktop/native-macos/Sources/UniNative/NapaLogin.swift:62 · focus == .password
+P2,I009,交互,账号,账号切换确认并清理输入,已实现但未实际验证,原生系统确认与 browser focus 行为不同,public/index.html:5574 · #switchUserConfirm,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:445 · func switchAccount
+P2,I010,交互,账号,切换确认取消,已实现但未实际验证,交互源码显示保留会话，未运行验证,public/index.html:5573 · #switchUserCancel,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:224 · .confirmationDialog
+P2,I015,交互,主页,卡片点击到工作台,已实现但未实际验证,源码路由可见，未在双端逐状态点击,public/index.html:5129 · #homeSettingsOpen,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:402 · func navigate
+P2,I020,交互,大厅,刷新列表及错误提示,已实现但未实际验证,有服务请求，空态/暗色未实际组合,public/index.html:5188 · #lobbyRefresh,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:417 · func refreshLobby
+P2,I021,交互,大厅,非管理员邀请码校验,已实现但未实际验证,共享服务授权，失败/超时要复测,public/index.html:5197 · #createRoomCode,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:345 · func createGroup
+P2,I023,交互,大厅,选人查看资料,已实现但未实际验证,原生入口有，细颗粒动态未签核,public/index.html:5205 · #privateList,desktop/native-macos/Sources/UniNative/NapaPanels.swift:276 · struct NapaProfile
+P2,I024,交互,群聊,Enter 发送/Shift Enter 换行,已实现但未实际验证,原生代码支持，本轮 GUI 未专项回归,public/index.html:4994 · #input,desktop/native-macos/Sources/UniNative/NapaChat.swift:814 · struct NapaMultiline
+P2,I027,交互,群聊,空文字禁用发送,已实现但未实际验证,实拍看到空禁用，待专项键盘输入与提交,public/index.html:5014 · #send,desktop/native-macos/Sources/UniNative/NapaChat.swift:446 · private var composer
+P2,I031,交互,群聊,同会话返回后恢复草稿,已实现但未实际验证,Native 有按会话内存草稿，未做切换序列,public/index.html:4994 · #input,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:720 · func setDraft
+P2,I034,交互,群聊,自己的消息右键撤回可见,已实现但未实际验证,服务端限自己，需独立系统菜单场景,public/index.html:9063 · function appendMessage,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:412 · func recall
+P2,I042,交互,图片,文件选择到待发送,已实现但未实际验证,原生系统文件选择，有资源条件校验,public/index.html:4987 · #imageInput,desktop/native-macos/Sources/UniNative/NapaChat.swift:502 · 添加图片
+P2,I044,交互,图片,移除已选图片,已实现但未实际验证,原生按项删除，Web 默认单图,public/index.html:4974 · #imagePreviewClear,desktop/native-macos/Sources/UniNative/NapaChat.swift:24 · attachments
+P2,I046,交互,图片,图片缺失时显示错误,已实现但未实际验证,都有 fallback 代码，未触发失败资源,public/index.html:9129 · 图片加载失败,desktop/native-macos/Sources/UniNative/NapaImages.swift:78 · struct NapaMessageImage
+P2,I047,交互,语音,主动录音授权/拒绝/取消,外部条件阻塞,权限实际设备本轮未授权，Native 拒绝单测通过,public/index.html:4981 · #voiceBtn,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:54 · func start
+P2,I050,交互,表情,插入/提交已有贴纸,已实现但未实际验证,正式 Socket 事件可见，未在本轮逐列表点击,public/index.html:4984 · #stickerBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker
+P2,I055,交互,搜索,点击帖子结果跳转,已实现但未实际验证,路由存在，独立输入结果跳转待运行,public/index.html:6977 · function openSearchTarget,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type
+P2,I060,交互,通知,一键全部已读/禁用空列表,已实现但未实际验证,空态禁用已拍，全部已读提交待专项验证,public/index.html:5518 · #notificationReadAll,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:624 · func markAllNotificationsRead
+P2,I063,交互,公告,打开信箱及单条已读,已实现但未实际验证,服务端回执存在，实操待补,public/index.html:5560 · #bulletinClose,desktop/native-macos/Sources/UniNative/NapaPanels.swift:255 · struct NapaBulletins
+P2,I069,交互,资料,给他人 Star 与限额,已实现但未实际验证,服务器共享规则，未专项测试第二次,public/index.html:5729 · #profileStar,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:621 · func star
+P2,I071,交互,论坛,排序与筛选保持独立状态,已实现但未实际验证,原生数据绑定，未遍历组合,public/index.html:3234 · forum-filter-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:252 · func filterBar
+P2,I097,交互,通话,设备下拉、选择、拔插恢复,外部条件阻塞,需要物理输入输出设备验收,public/index.html:5867 · uni-call-device-trigger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:188 · func chooseAudioRoute
+P2,F006,功能,账号,账号已存在反馈,已实现但未实际验证,同一服务判定，需复测重复注册提示及焦点,server.js:4382 · 这个账号已经被注册了,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:916 · case ""authError"""
+P2,F007,功能,账号,服务器登录限流,已实现但未实际验证,同一服务限额，无 Native 专项时序测试,server.js:4371 · 尝试次数太多了,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:916 · case ""authError"""
+P2,F008,功能,账号,主动退出及切换账号,已实现但未实际验证,相同身份清理目的，原生确认对话实现,public/index.html:5574 · #switchUserConfirm,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:445 · func switchAccount
+P2,F012,功能,资料,打开用户资料,已实现但未实际验证,同一事件及最小资料，按字段分项统计,public/index.html:5705 · #userProfileModal,desktop/native-macos/Sources/UniNative/NapaPanels.swift:276 · struct NapaProfile
+P2,F022,功能,资料,查看资料时开始私聊,已实现但未实际验证,同服务账号 ID，未逐一核实在线退出边界,public/index.html:5727 · #profilePrivateChat,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:606 · func privateTarget
+P2,F023,功能,资料,给用户评 Star,已实现但未实际验证,服务端每日限制，需跑重复/自己的账号,public/index.html:5729 · #profileStar,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:621 · func star
+P2,F029,功能,聊天,离开当前房间,已实现但未实际验证,原生 leave room 及清理列表,public/index.html:9499 · function returnFromChat,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:419 · func leave
+P2,F030,功能,聊天,建群邀请码校验,已实现但未实际验证,同服务端校验，输入状态及过期专项待验,public/index.html:5197 · #createRoomCode,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:345 · func createGroup
+P2,F035,功能,聊天,聊天历史边界游标,已实现但未实际验证,有游标与去重逻辑；回归只确认首次历史，未单测翻到末页,public/index.html:9325 · sendReliableMessage,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:397 · func loadOlder
+P2,F037,功能,聊天,群聊已读回执,已实现但未实际验证,服务端接受游标，滚动边界未实跑,public/index.html:6970 · mark room read,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:366 · func markRead(through
+P2,F038,功能,聊天,私聊未读及会话入口计数,已实现但未实际验证,有 CUA 前台状态，精确计数及清零待专测,public/index.html:7965 · unread:update,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:1112 · case ""unread:update"""
+P2,F041,功能,聊天,当前会话文字草稿,已实现但未实际验证,原生按会话暂存,public/index.html:3013 · draft,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:720 · func setDraft
+P2,F045,功能,聊天,消息引用发送,已实现但未实际验证,原生写兼容引用前缀,public/index.html:4966 · #quotePreviewClose,desktop/native-macos/Sources/UniNative/NapaChat.swift:23 · quote
+P2,F047,功能,聊天,本人消息撤回,已实现但未实际验证,同服务器授权，过期规则需实测,public/index.html:9409 · socket.emit('recall message',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:412 · func recall
+P2,F048,功能,聊天,消息 Reaction 增删,已实现但未实际验证,同事件，需测试多端已选状态,public/index.html:9014 · socket.emit('message reaction',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:788 · func react
+P2,F051,功能,图片,拖入/粘贴聊天图片,已实现但未实际验证,原生拖放和粘贴入口，实际 GUI 未跑,public/index.html:4987 · imageInput,desktop/native-macos/Sources/UniNative/NapaChat.swift:870 · class AuroraPasteEditor
+P2,F052,功能,图片,移除待发图片,已实现但未实际验证,原生待发区域有删除，未核实顺序和禁用态,public/index.html:4974 · #imagePreviewClear,desktop/native-macos/Sources/UniNative/NapaChat.swift:24 · attachments
+P2,F058,功能,表情,打开与发送服务器贴纸,已实现但未实际验证,原生读取实际目录及发送,public/index.html:4984 · #stickerBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker
+P2,F064,功能,搜索,全局搜索入口,已实现但未实际验证,连接真实搜索协议，需对比联动,public/index.html:4874 · #globalSearchOpen,desktop/native-macos/Sources/UniNative/NapaPanels.swift:317 · struct NapaSearch
+P2,F066,功能,搜索,跳到论坛帖子,已实现但未实际验证,结果类型路由，需单独实测,public/index.html:6826 · item.targetId,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type
+P2,F070,功能,社区,排序最新发布/更新/最多互动,已实现但未实际验证,原生分组选择，排序边界未全验,public/index.html:3234 · forum-filter-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:252 · func filterBar
+P2,F071,功能,社区,筛选我的/收藏/有图/已编辑,已实现但未实际验证,保留同选项及真实服务结果,public/index.html:3234 · forum-filter-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:252 · func filterBar
+P2,F072,功能,社区,帖子列表分页,已实现但未实际验证,有游标请求，历史、多筛选叠加待验,server.js:2378 · emitForumPosts,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:444 · func loadMorePosts
+P2,F077,功能,社区,点赞及取消帖子点赞,已实现但未实际验证,权限由同服务器判断，反复切换未验,public/index.html:10097 · toggle post like,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:591 · func toggleLike
+P2,F078,功能,社区,收藏及取消帖子收藏,已实现但未实际验证,有服务器事件，工作台联动未专项,public/index.html:7356 · toggle post favorite,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:590 · func toggleFavorite
+P2,F080,功能,社区,回复楼内评论,已实现但未实际验证,父评论 ID、有边界约束，尚需操作验证,public/index.html:5279 · #forumReplyTarget,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:593 · func comment(on
+P2,F081,功能,社区,点赞评论,已实现但未实际验证,无相同已点状态专项,public/index.html:10195 · toggle comment like,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:487 · func toggleCommentLike
+P2,F082,功能,社区,删除自己评论,已实现但未实际验证,真实删除协议，普通权限回归需扩展,public/index.html:10181 · delete forum comment,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:482 · func deleteComment
+P2,F085,功能,编辑器,删除线,已实现但未实际验证,需要 Compose 实际选区复测,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:101 · strikethrough
+P2,F086,功能,编辑器,一级/二级标题,已实现但未实际验证,原生转换同语义,public/index.html:5308 · data-editor-command,"desktop/native-macos/Sources/UniNativeEditor/EditorMarkup.swift:11 · heading = ""h2"""
+P2,F091,功能,编辑器,预览和切回编辑,已实现但未实际验证,原生渲染预览，格式保真需矩阵,public/index.html:5324 · #forumPreviewToggle,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:135 · 预览
+P2,F095,功能,工作台,我的评论,已实现但未实际验证,原生读取项目，未验证分页深处,public/index.html:7370 · /api/me/comments,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace
+P2,F096,功能,工作台,回复我的,已实现但未实际验证,原生读取项目，未验证定位楼层,public/index.html:7371 · /api/me/replies,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace
+P2,F097,功能,工作台,我的收藏,已实现但未实际验证,真实列表读回，行为未专项,public/index.html:7372 · /api/me/favorites,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace
+P2,F098,功能,工作台,通知偏好读取与保存,已实现但未实际验证,真实 HTTP 写入，逐类别未测试,public/index.html:7373 · /api/me/notification-preferences,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:574 · func setNoticePreference
+P2,F100,功能,通知,通知列表及实时推送,已实现但未实际验证,真实事件接收，需单独客户端场景,public/index.html:7927 · socket.on('notification:new',"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:1106 · case ""notification:new"""
+P2,F101,功能,通知,全部与未读过滤,已实现但未实际验证,两态入口，未专项视觉比较,public/index.html:4460 · filter-pill,desktop/native-macos/Sources/UniNative/NapaPanels.swift:191 · struct NapaNotifications
+P2,F103,功能,通知,全部已读,已实现但未实际验证,同后端事件,public/index.html:5518 · #notificationReadAll,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:624 · func markAllNotificationsRead
+P2,F105,功能,公告,打开公告信箱,已实现但未实际验证,真实 get bulletins,public/index.html:5553 · #bulletinModal,desktop/native-macos/Sources/UniNative/NapaPanels.swift:255 · struct NapaBulletins
+P2,F106,功能,公告,单项公告已读,已实现但未实际验证,事件一致，未实际验证,public/index.html:6732 · mark bulletin read,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:626 · func readBulletin
+P2,F127,功能,通话,选择输入设备,外部条件阻塞,路由代码存在，本轮没有物理设备授权,public/index.html:5867 · uni-call-device-trigger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:188 · func chooseAudioRoute
+P2,F128,功能,通话,选择输出设备,外部条件阻塞,路由代码存在，本轮没有物理设备授权,public/index.html:5867 · uni-call-device-trigger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:188 · func chooseAudioRoute
+P2,F132,功能,设置,系统浅色/深色/跟随系统,已实现但未实际验证,两端支持，色值和持续性另于 UI 审计,public/index.html:1630 · segment-btn,desktop/native-macos/Sources/UniNative/NapaPanels.swift:38 · struct NapaPreferences
+P3,U003,UI,品牌,壁纸取景与覆盖,部分实现,Web 伪元素放大和边缘伸展与 Native 的窗口取景不同,public/index.html:1462 · background-size: cover,"desktop/native-macos/Sources/UniNative/NapaCrystal.swift:14 · forResource: ""sonoma"""
+P3,U004,UI,品牌,U 品牌资产和栏内展示,部分实现,基于原品牌，大小、位置和光照各平台有差异,public/index.html:13 · uni-icon.svg,desktop/native-macos/Sources/UniNative/NapaDesign.swift:43 · brand
+P3,U006,UI,品牌,启动屏幕与进度,尚未实现,Native 无相同品牌启动层,public/index.html:4866 · #appLaunch,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:230 · startWindowServices
+P3,U007,UI,品牌,右上通知与搜索组合胶囊,部分实现,原生用布局组件，图标/位置和浏览器叠层有差异,public/index.html:4873 · #engagementTools,desktop/native-macos/Sources/UniNative/NapaPages.swift:237 · struct NapaToolSet
+P3,U008,UI,登录,面板尺寸、定位及圆角,部分实现,420pt 有明确布局，保留额外本机服务控制，整体高度不同,public/index.html:2008 · login-panel,desktop/native-macos/Sources/UniNative/NapaLogin.swift:101 · .frame(width: 420)
+P3,U009,UI,登录,表单背后装饰层,部分实现,两端由装饰层处理，Native 使用 SwiftUI 形状,public/index.html:274 · body.view-auth,desktop/native-macos/Sources/UniNative/NapaLogin.swift:127 · struct NapaAuthBackdrop
+P3,U010,UI,登录,登录/注册标签,部分实现,活跃态与文案有对应，形状位置和渐变不同,public/index.html:5048 · #loginTab,desktop/native-macos/Sources/UniNative/NapaLogin.swift:107 · private func tab
+P3,U011,UI,登录,账号文本框,部分实现,提示相近，浏览器输入 CSS 与原生文字渲染不同,public/index.html:5053 · #accountInput,"desktop/native-macos/Sources/UniNative/NapaLogin.swift:55 · .accessibilityLabel(""账号"")"
+P3,U012,UI,登录,安全密码输入,部分实现,掩码显示和焦点轮廓不同,public/index.html:5055 · #passwordInput,desktop/native-macos/Sources/UniNative/NapaLogin.swift:58 · SecureField
+P3,U013,UI,登录,注册昵称文本框,部分实现,原生条件 View，飞入和焦点另列,public/index.html:5057 · #usernameInput,"desktop/native-macos/Sources/UniNative/NapaLogin.swift:66 · .accessibilityLabel(""昵称"")"
+P3,U014,UI,登录,提交按钮和忙碌状态,部分实现,原生独立忙碌 spinner，光学一致性不足,public/index.html:5058 · #authSubmit,desktop/native-macos/Sources/UniNative/NapaLogin.swift:72 · if isBusy
+P3,U015,UI,登录,错误/空状态文字,部分实现,字号和行距不同，原生错误含诊断动作,public/index.html:5060 · #loginError,desktop/native-macos/Sources/UniNative/NapaLogin.swift:85 · if let notice
+P3,U016,UI,登录,登录上的主题、设置、切换用户按钮,部分实现,基本图标保留，管理员显示位置不同,public/index.html:5043 · #loginAdminOpen,desktop/native-macos/Sources/UniNative/NapaLogin.swift:36 · NapaIconButton
+P3,U017,UI,首页,主框架比例,部分实现,Native 分组尺寸及标题层次非逐元素 CSS 对应,public/index.html:5068 · #homePage,desktop/native-macos/Sources/UniNative/NapaPages.swift:4 · struct NapaHome
+P3,U018,UI,首页,用户徽章及头像,部分实现,原生徽章与 Web DOM 头像样式不同,public/index.html:5077 · #homeProfile,desktop/native-macos/Sources/UniNative/NapaPages.swift:77 · NapaAvatar
+P3,U019,UI,首页,欢迎标题和简介,部分实现,文案与资料关联，排版不同,public/index.html:5073 · homeWelcome,desktop/native-macos/Sources/UniNative/NapaPages.swift:43 · 欢迎回来
+P3,U020,UI,首页,聊天卡片,部分实现,光学材质路径不同，各端保留既有卡片,public/index.html:5107 · #homeChatOpen,desktop/native-macos/Sources/UniNative/NapaPages.swift:153 · struct NapaDestination
+P3,U021,UI,首页,论坛卡片,部分实现,同语义，间距、底部元信息不同,public/index.html:5118 · #homeForumOpen,desktop/native-macos/Sources/UniNative/NapaPages.swift:153 · struct NapaDestination
+P3,U022,UI,首页,社区工作台卡片,部分实现,有原生入口，文字位置与状态动效不同,public/index.html:5129 · #homeSettingsOpen,desktop/native-macos/Sources/UniNative/NapaPages.swift:153 · struct NapaDestination
+P3,U023,UI,首页,在线、社区及身份状态区,部分实现,聚合状态、位置有差异,public/index.html:5145 · #homeConnectionStat,desktop/native-macos/Sources/UniNative/NapaPages.swift:4 · struct NapaHome
+P3,U024,UI,大厅,大厅主框架,部分实现,Native 侧按桌面布局，样式不能据源码标同,"public/index.html:5157 · id=""lobby""",desktop/native-macos/Sources/UniNative/NapaPages.swift:290 · struct NapaLobby
+P3,U025,UI,大厅,群组卡片/未读胶囊,部分实现,有列表和未读，未逐状态像素签核,public/index.html:5194 · #roomList,desktop/native-macos/Sources/UniNative/NapaPages.swift:290 · struct NapaLobby
+P3,U026,UI,大厅,在线用户卡片与 Stars,部分实现,同数据，排序入口和视觉尺寸不同,public/index.html:5205 · #privateList,desktop/native-macos/Sources/UniNative/NapaPages.swift:290 · struct NapaLobby
+P3,U027,UI,大厅,建群表单,部分实现,原生 UI 存在，控件宽度/错误动态不同,public/index.html:5195 · #createRoomForm,desktop/native-macos/Sources/UniNative/NapaPages.swift:290 · struct NapaLobby
+P3,U028,UI,大厅,建群码字段,已实现但未实际验证,源码找到，未专项捕捉错误/禁用画面,public/index.html:5197 · #createRoomCode,desktop/native-macos/Sources/UniNative/NapaPages.swift:384 · session.createGroup
+P3,U029,UI,聊天,群聊主布局,部分实现,桌面 SwiftUI 双区域，侧栏结构与 Web 不同,"public/index.html:4954 · id=""messages""",desktop/native-macos/Sources/UniNative/NapaChat.swift:7 · struct NapaChat
+P3,U030,UI,聊天,私聊标题和返航,部分实现,原生命令触发返回，页面落点另计,public/index.html:4938 · #chatHomeOpen,desktop/native-macos/Sources/UniNative/NapaChat.swift:7 · struct NapaChat
+P3,U031,UI,聊天,成员侧栏按名和 Stars 排序,部分实现,SwiftUI 排序控件与 Web 分段样式有差异,public/index.html:4915 · #sortUsersByStars,desktop/native-macos/Sources/UniNative/NapaChat.swift:21 · Stars
+P3,U032,UI,聊天,消息时间分隔,部分实现,格式与相对布局有差异,public/index.html:9063 · function appendMessage,desktop/native-macos/Sources/UniNative/NapaChat.swift:794 · enum NapaDate
+P3,U033,UI,聊天,本人文字气泡,部分实现,圆角、宽度、背景和字号未逐项同值,public/index.html:9063 · function appendMessage,desktop/native-macos/Sources/UniNative/NapaChat.swift:359 · func messageRow
+P3,U034,UI,聊天,他人文字气泡及头像,部分实现,对齐与内容都有，字体和 spacing 不同,public/index.html:9063 · function appendMessage,desktop/native-macos/Sources/UniNative/NapaChat.swift:359 · func messageRow
+P3,U035,UI,聊天,多行消息气泡,部分实现,换行宽度与文案区域差异,public/index.html:9063 · function appendMessage,desktop/native-macos/Sources/UniNative/NapaChat.swift:359 · func messageRow
+P3,U036,UI,聊天,撤回消息提示,已实现但未实际验证,存在回显，未捕捉过渡画面,public/index.html:8264 · message recalled,desktop/native-macos/Sources/UniNative/NapaChat.swift:433 · 撤回
+P3,U037,UI,聊天,空会话提示,部分实现,两端占位语义，字号和对齐不同,public/index.html:7743 · renderEmptyState,desktop/native-macos/Sources/UniNative/NapaChat.swift:231 · 发第一句
+P3,U038,UI,聊天,加入与退出系统项,部分实现,Web 作为系统消息，原生展示近期活动,public/index.html:8283 · socket.on('system',desktop/native-macos/Sources/UniNative/NapaChat.swift:241 · roomActivity
+P3,U039,UI,聊天,聊天图片气泡与圆角,部分实现,原生按视图降采样和缩放，尺寸不同,public/index.html:1018 · chat-img,desktop/native-macos/Sources/UniNative/NapaImages.swift:78 · struct NapaMessageImage
+P3,U040,UI,聊天,聊天图片查看控件,部分实现,原生 AppKit/SwiftUI 查看，Web 新标签,public/index.html:1018 · chat-img,desktop/native-macos/Sources/UniNative/NapaImages.swift:213 · func setZoom
+P3,U041,UI,聊天,语音播放气泡,部分实现,原生控件不同，格式兼容边界在功能矩阵,public/index.html:1019 · voice-message,desktop/native-macos/Sources/UniNative/NapaChat.swift:575 · VelocityPlayhead
+P3,U042,UI,聊天,贴纸气泡与原图,已实现但未实际验证,用于展示原生资源，未实际像素核对,public/index.html:4673 · sticker-message-img,desktop/native-macos/Sources/UniNative/NapaChat.swift:7 · struct NapaChat
+P3,U043,UI,聊天,消息 Reaction 汇总按钮,部分实现,布局、可见人数和 Hover 提示存在差别,public/index.html:7980 · reaction:update,desktop/native-macos/Sources/UniNative/NapaChat.swift:731 · struct NapaReactions
+P3,U044,UI,聊天,Reaction 选择弹层,部分实现,可选表情存在，弹层结构不一样,public/index.html:5509 · #reactionPicker,desktop/native-macos/Sources/UniNative/NapaChat.swift:731 · struct NapaReactions
+P3,U045,UI,聊天,消息右键一级菜单,部分实现,macOS 系统菜单，缺同样玻璃动态外观,public/index.html:5508 · #messageMenu,desktop/native-macos/Sources/UniNative/NapaChat.swift:145 · .contextMenu
+P3,U046,UI,聊天,反应右键二级菜单,部分实现,原生系统层级与 Web 动态内容有差异,public/index.html:4397 · reaction-picker,desktop/native-macos/Sources/UniNative/NapaChat.swift:145 · .contextMenu
+P3,U047,UI,聊天,Composer 外壳,部分实现,原生整合工具栏、输入和背景，不同间距,public/index.html:4960 · #composer,desktop/native-macos/Sources/UniNative/NapaChat.swift:446 · private var composer
+P3,U048,UI,聊天,聊天输入/占位与焦点,部分实现,NSTextView 行高/滚动状态，非原样 CSS,public/index.html:4994 · #input,desktop/native-macos/Sources/UniNative/NapaChat.swift:814 · struct NapaMultiline
+P3,U049,UI,聊天,发送按钮禁用外观,部分实现,NapaButtonStyle 自定义按压/系统禁用有差异,public/index.html:5014 · #send,desktop/native-macos/Sources/UniNative/NapaChat.swift:84 · 发送
+P3,U050,UI,聊天,选图、语音及表情工具按钮,部分实现,位置图标及帮助文字差异,public/index.html:4978 · #imageBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:502 · 添加图片
+P3,U051,UI,聊天,图片待发送缩略图/移除,部分实现,原生多张队列与 Web 单张布局不同,public/index.html:4974 · #imagePreviewClear,desktop/native-macos/Sources/UniNative/NapaChat.swift:24 · attachments
+P3,U052,UI,聊天,引用预览和删除按钮,部分实现,Native 引用控件存在，外观/操作不同,public/index.html:4966 · #quotePreviewClose,desktop/native-macos/Sources/UniNative/NapaChat.swift:23 · quote
+P3,U053,UI,聊天,@ 建议面板,部分实现,视图实现有，定位和键盘状态不同,public/index.html:4993 · #mentionMenu,desktop/native-macos/Sources/UniNative/NapaChat.swift:764 · struct NapaMention
+P3,U054,UI,聊天,贴纸选择面板及网格,部分实现,网格、分类、上传和创作者子界面有缺口,public/index.html:5003 · #stickerPanelClose,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker
+P3,U055,UI,聊天,录制电平及暂停控件,部分实现,原生暂停/采样控件并非浏览器原样,public/index.html:4981 · #voiceBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:680 · struct VelocityWaveform
+P3,U056,UI,聊天,新消息跳转胶囊,部分实现,原生可定位到底部/目标，提示浮层未齐,public/index.html:4957 · #newMessageBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:247 · thread-end
+P3,U057,UI,资料及搜索,搜索弹层、查询框,部分实现,有查询视图，滤镜栏与 Web 不同,public/index.html:5540 · #searchInput,desktop/native-macos/Sources/UniNative/NapaPanels.swift:317 · struct NapaSearch
+P3,U058,UI,资料及搜索,搜索分类胶囊,尚未实现,缺 Web 完整分类控件,public/index.html:4454 · search-scope,desktop/native-macos/Sources/UniNative/NapaPanels.swift:317 · struct NapaSearch
+P3,U059,UI,资料及搜索,搜索结果分组和空态,部分实现,原生返回真实结果，分组层次有差异,public/index.html:7976 · search results,desktop/native-macos/Sources/UniNative/NapaPanels.swift:317 · struct NapaSearch
+P3,U060,UI,资料及搜索,资料头像、封面及统计,部分实现,已有原生字段展示，缺部分分区和完整交互,public/index.html:5740 · #userProfileClose,desktop/native-macos/Sources/UniNative/NapaPanels.swift:276 · struct NapaProfile
+P3,U061,UI,资料及搜索,Star 状态按钮,已实现但未实际验证,原生控件存在，未跑自己/已投过的按钮视觉,public/index.html:5729 · #profileStar,desktop/native-macos/Sources/UniNative/NapaPanels.swift:276 · struct NapaProfile
+P3,U062,UI,资料及搜索,资料语音邀请按钮,部分实现,原生多个入口，资料区相同布局未对齐,public/index.html:5728 · #profileVoiceCall,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,U063,UI,资料及搜索,头像文件选择和上传,尚未实现,无 Native 上传区,public/index.html:5590 · #avatarChoose,—
+P3,U064,UI,资料及搜索,头像裁剪对话框/缩放,尚未实现,无原生头像裁剪视图,public/index.html:5780 · #avatarCropScale,—
+P3,U065,UI,资料及搜索,自定义封面上传区,尚未实现,无 Native 个人封面写入区,public/index.html:5611 · #bannerChoose,—
+P3,U066,UI,资料及搜索,昵称修改和审批行,尚未实现,无原生申请与状态视图,public/index.html:5627 · #renameInput,—
+P3,U067,UI,社区,论坛双栏主框架,部分实现,原生列表卡片及详情对应，分栏/布局比例有差异,public/index.html:5215 · #forumPage,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:6 · struct NapaForum
+P3,U068,UI,社区,发帖入口与按钮,部分实现,不同大小和布局,public/index.html:5254 · #forumComposeOpen,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:134 · 发布帖子
+P3,U069,UI,社区,论坛五种排序按钮,部分实现,原生文字在窄窗可换行，未对齐动态样式,public/index.html:3234 · forum-filter-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:252 · func filterBar
+P3,U070,UI,社区,论坛五种筛选按钮,部分实现,同数据路径，不同胶囊排布,public/index.html:3234 · forum-filter-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:252 · func filterBar
+P3,U071,UI,社区,帖子标题、概要、统计及选中,部分实现,颜色与密度、字体尚未对齐,public/index.html:5273 · #forumPostList,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:6 · struct NapaForum
+P3,U072,UI,社区,正文卡片及富文本文字,部分实现,Native 解析及另行布局，浏览器富文样式不完全匹配,public/index.html:5277 · #forumPostDetail,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:305 · func richContent
+P3,U073,UI,社区,主评论、楼中楼和头像,部分实现,Native 一层回复可用，楼层视觉形态不同,public/index.html:5278 · #forumCommentForm,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:6 · struct NapaForum
+P3,U074,UI,社区,评论输入及回复取消条,部分实现,原生回复组织和焦点不同,public/index.html:5279 · #forumReplyTarget,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:6 · struct NapaForum
+P3,U075,UI,社区,帖子举报弹窗和输入,尚未实现,Native 无该页面,public/index.html:5751 · #reportForm,—
+P3,U076,UI,编辑器,独立发帖页及退回栏,部分实现,原生编辑区域视图而非相同页面容器,public/index.html:5288 · #forumComposerPage,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:134 · 发布帖子
+P3,U077,UI,编辑器,帖子标题输入,部分实现,原生字段高度字号不同,public/index.html:5306 · #forumPostTitle,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:325 · 帖子标题
+P3,U078,UI,编辑器,撤销重做及文本工具栏,部分实现,包含核心，焦点工具提示样式不同,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:402 · func toolbarButton
+P3,U079,UI,编辑器,富文本编辑区域,部分实现,不同渲染和选区语义，格式显示方式不同,public/index.html:5333 · #forumEditor,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:19 · NSTextView
+P3,U080,UI,编辑器,链接地址弹层,部分实现,使用原生输入路径，无同样展开栏,public/index.html:5327 · #forumLinkPanel,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:32 · 链接
+P3,U081,UI,编辑器,附件图片缩略图,部分实现,资源和显示视图实现不同,public/index.html:5332 · #forumImageInput,"desktop/native-macos/Sources/UniNative/NapaCommunity.swift:386 · toolbarButton(""图片"")"
+P3,U082,UI,编辑器,纯预览及切回,部分实现,原生渲染样式和内容宽度有差异,public/index.html:5335 · #forumEditorPreview,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:135 · 预览
+P3,U083,UI,编辑器,草稿恢复/以后再说提示条,部分实现,自动恢复策略不同，缺相同提示态,public/index.html:5301 · #forumDraftRestore,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:275 · func restoreNewDraft
+P3,U084,UI,工作台,顶部与分类切换栏,部分实现,两端都有导航，原生分类排列不同,public/index.html:3213 · workspace-tab,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace
+P3,U085,UI,工作台,帖子、评论、回复列表行,部分实现,条目长度和二级状态差异,public/index.html:3213 · workspace-tab,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:493 · func comments
+P3,U086,UI,工作台,收藏和空状态,部分实现,列表表示在原生，待图像验证,public/index.html:3213 · workspace-tab,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:479 · func posts
+P3,U087,UI,工作台,草稿、通知偏好编辑,部分实现,本地范围和开关样式有差异,public/index.html:3213 · workspace-tab,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:511 · func preferenceLabel
+P3,U088,UI,通知公告,通知主窗口与分类,部分实现,原生覆层与 Web 顶部右侧布局有差异,public/index.html:5518 · #notificationReadAll,desktop/native-macos/Sources/UniNative/NapaPanels.swift:191 · struct NapaNotifications
+P3,U089,UI,通知公告,通知已读/未读卡片,部分实现,色值和信息块层次不同,public/index.html:4460 · filter-pill,desktop/native-macos/Sources/UniNative/NapaPanels.swift:191 · struct NapaNotifications
+P3,U090,UI,通知公告,空通知与错误文案,已实现但未实际验证,实际错误态未捕捉,public/index.html:5510 · #notificationModal,desktop/native-macos/Sources/UniNative/NapaPanels.swift:191 · struct NapaNotifications
+P3,U091,UI,通知公告,公告信箱与详情,部分实现,可查看与读取，缺等价的全部已读,public/index.html:5560 · #bulletinClose,desktop/native-macos/Sources/UniNative/NapaPanels.swift:255 · struct NapaBulletins
+P3,U092,UI,管理,管理概览及权限入口,部分实现,主要概览已接，Web 多区块原生缺失,public/index.html:5399 · #adminPage,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:518 · struct NapaAdmin
+P3,U093,UI,管理,公告表单字段,部分实现,基本标题正文有，类型/优先级选择未齐,public/index.html:5461 · #adminBulletinForm,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:518 · struct NapaAdmin
+P3,U099,UI,通话,呼叫岛身份胶囊和相位,部分实现,原生呼叫岛和独立窗口两条路径，排布和缩小形态不同,public/index.html:5811 · #uniCall,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,U100,UI,通话,拨出状态和取消,部分实现,有状态控件，动画未实测,public/index.html:5834 · uni-call-danger,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,U101,UI,通话,来电、接听和拒接,部分实现,Native 对应动作，位置与触发等待不同,public/index.html:5837 · uni-call-accept,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,U102,UI,通话,已通话计时/电平,部分实现,原生真实音量轨迹，Web 视觉参数不同,public/index.html:5893 · uniCallVolume,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:101 · level
+P3,U103,UI,通话,麦克风/扬声器菜单,外部条件阻塞,UI 源码可见，设备下拉真实权限条件未验,public/index.html:5867 · uni-call-device-trigger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:182 · func refreshAudioRoutes
+P3,U104,UI,通话,远端音量滑块,尚未实现,原生未看到等价滑块,public/index.html:5895 · #uniCallVolume,—
+P3,U105,UI,通话,折叠/展开与通知,部分实现,原生独立小窗而非 Web 相同浮窗,public/index.html:5857 · uni-call-collapse,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,U106,UI,设置,账号切换确认弹窗,部分实现,系统弹窗、键盘默认焦点与 Web 差异,public/index.html:5574 · #switchUserConfirm,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:224 · .confirmationDialog
+P3,U107,UI,设置,浅深模式分段样式,部分实现,原生胶囊等视觉语言，width/背景不同,public/index.html:1630 · segment-btn,desktop/native-macos/Sources/UniNative/NapaPanels.swift:38 · struct NapaPreferences
+P3,U108,UI,设置,玻璃强度和透明度模式,部分实现,标签和量程不同,public/index.html:5654 · #glassRange,desktop/native-macos/Sources/UniNative/NapaPanels.swift:101 · 液态玻璃
+P3,U109,UI,设置,消息音及状态指示,部分实现,原生复选框替代 Web 音量样式,public/index.html:5673 · #soundToggle,desktop/native-macos/Sources/UniNative/NapaPanels.swift:124 · 播放消息提示音
+P3,U110,UI,设置,个人简介视图,部分实现,字体、输入高度与 Web 不同,public/index.html:5604 · #bioInput,desktop/native-macos/Sources/UniNative/NapaPanels.swift:78 · 写一点别人能在你的主页看到的简介
+P3,U111,UI,材质,整体暗色视觉,部分实现,共有暗色模式，颜色/对比/玻璃参数不完全相同,"public/index.html:92 · data-theme=""dark""",desktop/native-macos/Sources/UniNative/NapaDesign.swift:19 · struct NapaStyle
+P3,U112,UI,材质,双层玻璃背景与前层,部分实现,源材质选项不同，无法按同参数断言一致,public/scripts/napa-optics.js:18 · napa-material-core,desktop/native-macos/Sources/UniNative/NapaDesign.swift:278 · func napaGlass
+P3,U113,UI,材质,实时壁纸折射,部分实现,WebGL 与 Metal 独立渲染实现，采样窗口不同,public/scripts/napa-crystal.js:112 · Crystal shader,desktop/native-macos/Sources/UniGlassEngine/GlassSurface.swift:8 · struct GlassSurface
+P3,U114,UI,材质,边缘高光与光晕,部分实现,Web 背板高光和逐点指针跟踪，SwiftUI 图层不同,public/scripts/napa-optics.js:96 · napa-light,desktop/native-macos/Sources/UniNative/NapaDesign.swift:303 · rim
+P3,U115,UI,材质,模糊与饱和度,部分实现,不同背板取样和 GPU 路径,public/index.html:231 · backdrop-filter: blur,desktop/native-macos/Sources/UniNative/NapaDesign.swift:278 · func napaGlass
+P3,U116,UI,材质,禁用、Hover 与按压,部分实现,SwiftUI hover/press 有，CSS 时序不能混计,public/index.html:486 · :hover,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,U117,UI,布局,缩窗桌面导航适配,部分实现,macOS 有最小尺寸，Safari 可继续切断点,public/index.html:3945 · @media (max-width,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:42 · .defaultSize
+P3,U122,UI,编辑器,编辑器左对齐,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5319 · data-editor-command=""justifyLeft""",—
+P3,U123,UI,编辑器,编辑器居中,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5320 · data-editor-command=""justifyCenter""",—
+P3,U124,UI,编辑器,编辑器右对齐,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5321 · data-editor-command=""justifyRight""",—
+P3,U125,UI,编辑器,编辑器清除格式,尚未实现,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,"public/index.html:5325 · data-editor-command=""removeFormat""",—
+P3,A003,动画,页面飞入飞出,.app,部分实现,Native scale、offset、opacity；Web 多层 transform、opacity 及 filter；同一静止路径不同,public/styles/napa-optics.css:52 · .app,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:39 · public var page
+P3,A004,动画,页面飞入飞出,.login,部分实现,Native scale、offset、opacity；Web 多层 transform、opacity 及 filter；同一静止路径不同,public/styles/napa-optics.css:54 · .login,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:39 · public var page
+P3,A005,动画,焦点描边和光线反馈,":is(.login-panel,.composer,.mobile-nav,.engagement-tools)::after",部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,"public/styles/napa-optics.css:86 · :is(.login-panel,.composer,.mobile-nav,.engagement-tools)::after",desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A006,动画,焦点描边和光线反馈,.login input,部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,public/styles/napa-optics.css:93 · .login input,desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A007,动画,手柄与按钮交互反馈,".login-panel .join-btn,.composer .send-btn",部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,"public/styles/napa-optics.css:101 · .login-panel .join-btn,.composer .send-btn",desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A008,动画,焦点描边和光线反馈,.composer,部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,public/styles/napa-optics.css:109 · .composer,desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A009,动画,手柄与按钮交互反馈,.composer .icon-btn,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/styles/napa-optics.css:116 · .composer .icon-btn,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A012,动画,首页卡片指针抬升,.home-card,部分实现,原生 spring 和 pointer 状态，Web 参数与轨迹不同,public/styles/napa-optics.css:136 · .home-card,desktop/native-macos/Sources/UniNative/NapaPages.swift:217 · .animation(style.spring
+P3,A013,动画,换主题光扫、边缘沉降,.napa-theme-response::after,尚未实现,有换主题，无对应 CSS 后景瞬态与该时序,public/styles/napa-optics.css:140 · .napa-theme-response::after,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:437 · func toggleTheme
+P3,A014,动画,减少动态效果覆盖,".app,.login,.login-panel,.composer,.mobile-nav,.engagement-tools,.napa-nav-lens,.home-card · @media (prefers-reduced-motion:reduce)",已实现但未实际验证,原生引擎有禁用或 identity，需实际系统辅助设置逐组件复测,"public/styles/napa-optics.css:168 · .app,.login,.login-panel,.composer,.mobile-nav,.engagement-tools,.napa-nav-lens,.home-card",desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:8 · public var reduced
+P3,A015,动画,减少动态效果覆盖,.napa-theme-response::after · @media (prefers-reduced-motion:reduce),已实现但未实际验证,原生引擎有禁用或 identity，需实际系统辅助设置逐组件复测,public/styles/napa-optics.css:169 · .napa-theme-response::after,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:8 · public var reduced
+P3,A016,动画,手柄与按钮交互反馈,.napa-glass[data-napa-compact],部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/styles/napa-transparency.css:133 · .napa-glass[data-napa-compact],desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A017,动画,焦点描边和光线反馈,.napa-glass::after,部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,public/styles/napa-transparency.css:157 · .napa-glass::after,desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A018,动画,换主题光扫、边缘沉降,.napa-theme-response::after,尚未实现,有换主题，无对应 CSS 后景瞬态与该时序,public/styles/napa-transparency.css:169 · .napa-theme-response::after,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:437 · func toggleTheme
+P3,A019,动画,首页卡片阶梯入场,.home-card,尚未实现,Web backwards 和独立 60/120/180ms，Native 无分卡片阶梯,public/styles/napa-transparency.css:176 · .home-card,desktop/native-macos/Sources/UniNative/NapaPages.swift:153 · struct NapaDestination
+P3,A020,动画,减少动态效果覆盖,.napa-glass::after · @media (prefers-reduced-motion:reduce),已实现但未实际验证,原生引擎有禁用或 identity，需实际系统辅助设置逐组件复测,public/styles/napa-transparency.css:213 · .napa-glass::after,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:8 · public var reduced
+P3,A021,动画,呼叫岛宽度及圆角变化,.uni-call,部分实现,原生面板过渡，动态胶囊插值不等价,public/styles/uni-call.css:3 · .uni-call,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:33 · public var callPanel
+P3,A022,动画,呼叫岛宽度及圆角变化,.uni-call-surface,部分实现,原生面板过渡，动态胶囊插值不等价,public/styles/uni-call.css:55 · .uni-call-surface,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:33 · public var callPanel
+P3,A023,动画,呼叫岛伪元素透明度,.uni-call-surface::before,尚未实现,没有 Web 同一伪元素高光过渡,public/styles/uni-call.css:73 · .uni-call-surface::before,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A024,动画,呼出头像重复光环,".uni-call[data-phase=""outgoing""] .uni-call-avatar::after",部分实现,原生真实电平和呼出相位，不等价固定脉冲,"public/styles/uni-call.css:154 · .uni-call[data-phase=""outgoing""] .uni-call-avatar::after",desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:107 · .animation(style.motion.response
+P3,A025,动画,通话展开/设备菜单弹性,.uni-call-chevron,尚未实现,Native 使用不同系统视图及浮窗，无相同 grid/旋转/延时,public/styles/uni-call.css:216 · .uni-call-chevron,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A026,动画,手柄与按钮交互反馈,.uni-call .uni-call-button,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/styles/uni-call.css:224 · .uni-call .uni-call-button,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A027,动画,通话展开/设备菜单弹性,".uni-call-details, .uni-call-settings",尚未实现,Native 使用不同系统视图及浮窗，无相同 grid/旋转/延时,"public/styles/uni-call.css:263 · .uni-call-details, .uni-call-settings",desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A028,动画,通话展开/设备菜单弹性,".uni-call[data-expanded=""true""] .uni-call-details,
+.uni-call[data-settings=""true""] .uni-call-settings",尚未实现,Native 使用不同系统视图及浮窗，无相同 grid/旋转/延时,"public/styles/uni-call.css:271 · .uni-call[data-expanded=""true""] .uni-call-details,
+.uni-call[data-settings=""true""] .uni-call-settings",desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A029,动画,通话电平平滑,.uni-call-meter i,部分实现,共用电平概念，时间窗/画法不同,public/styles/uni-call.css:295 · .uni-call-meter i,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:107 · .animation(style.motion.response
+P3,A030,动画,通话展开/设备菜单弹性,.uni-call-device-arrow,尚未实现,Native 使用不同系统视图及浮窗，无相同 grid/旋转/延时,public/styles/uni-call.css:328 · .uni-call-device-arrow,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A031,动画,通话展开/设备菜单弹性,.uni-call-device-options,尚未实现,Native 使用不同系统视图及浮窗，无相同 grid/旋转/延时,public/styles/uni-call.css:330 · .uni-call-device-options,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A032,动画,减少动态效果覆盖,".uni-call, .uni-call *, .uni-call *::before, .uni-call *::after · @media (prefers-reduced-motion: reduce)",已实现但未实际验证,原生引擎有禁用或 identity，需实际系统辅助设置逐组件复测,"public/styles/uni-call.css:433 · .uni-call, .uni-call *, .uni-call *::before, .uni-call *::after",desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:8 · public var reduced
+P3,A033,动画,页面背景主题渐变,body,部分实现,SwiftUI/Metal 会切换色彩，Web 背景颜色过渡与 blur 混合不同,public/index.html:142 · body,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:437 · func toggleTheme
+P3,A034,动画,页面背景主题渐变,body::after,部分实现,SwiftUI/Metal 会切换色彩，Web 背景颜色过渡与 blur 混合不同,public/index.html:168 · body::after,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:437 · func toggleTheme
+P3,A035,动画,品牌启动屏淡出,.app-launch,尚未实现,原生无 Web 启动层，窗口呈现不计作等价,public/index.html:206 · .app-launch,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:230 · startWindowServices
+P3,A036,动画,品牌启动屏淡出,.app-launch-card,尚未实现,原生无 Web 启动层，窗口呈现不计作等价,public/index.html:224 · .app-launch-card,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:230 · startWindowServices
+P3,A037,动画,页面飞入飞出,.page-layer,部分实现,Native scale、offset、opacity；Web 多层 transform、opacity 及 filter；同一静止路径不同,public/index.html:259 · .page-layer,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:39 · public var page
+P3,A038,动画,页面飞入飞出,".login,
+    .home,
+    .lobby,
+    .admin-page,
+    .forum-page,
+    .workspace-page",部分实现,Native scale、offset、opacity；Web 多层 transform、opacity 及 filter；同一静止路径不同,"public/index.html:296 · .login,
+    .home,
+    .lobby,
+    .admin-page,
+    .forum-page,
+    .workspace-page",desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:39 · public var page
+P3,A039,动画,手柄与按钮交互反馈,.user-sort button,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:477 · .user-sort button,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A040,动画,头像浮起和描边,.avatar,部分实现,原生头像存在，专用 hover 未对齐,public/index.html:545 · .avatar,desktop/native-macos/Sources/UniNative/NapaDesign.swift:418 · struct NapaAvatar
+P3,A041,动画,手柄与按钮交互反馈,.profile-chip,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:575 · .profile-chip,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A042,动画,手柄与按钮交互反馈,.admin-open-btn,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:664 · .admin-open-btn,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A043,动画,手柄与按钮交互反馈,".switch-user-btn,
+    .theme-toggle-btn,
+    .bulletin-btn,
+    .settings-toggle-btn",部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,"public/index.html:696 · .switch-user-btn,
+    .theme-toggle-btn,
+    .bulletin-btn,
+    .settings-toggle-btn",desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A044,动画,全局组合工具淡入淡出,.engagement-tools,尚未实现,无对应 Web 可见性与动效时序,public/index.html:776 · .engagement-tools,desktop/native-macos/Sources/UniNative/NapaPages.swift:237 · struct NapaToolSet
+P3,A045,动画,手柄与按钮交互反馈,.engagement-btn,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:798 · .engagement-btn,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A046,动画,主题图标翻转,.theme-toggle-btn .theme-icon,尚未实现,原生直接换图标，无对应 CSS transform,public/index.html:848 · .theme-toggle-btn .theme-icon,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:437 · func toggleTheme
+P3,A047,动画,在线指示脉冲,.presence-dot.is-good,尚未实现,原生静态状态颜色,public/index.html:916 · .presence-dot.is-good,desktop/native-macos/Sources/UniNative/AuroraConnectivity.swift:83 · struct AuroraConnectionIndicator
+P3,A048,动画,消息左右插入及历史静态,.message-row,部分实现,原生弹簧/出现状态，Web 左右不同持续时间和子项 65ms 延时无逐条验收,public/index.html:975 · .message-row,desktop/native-macos/Sources/UniNative/NapaChat.swift:705 · struct AuroraMessageArrival
+P3,A049,动画,消息左右插入及历史静态,.message-row.is-me,部分实现,原生弹簧/出现状态，Web 左右不同持续时间和子项 65ms 延时无逐条验收,public/index.html:986 · .message-row.is-me,desktop/native-macos/Sources/UniNative/NapaChat.swift:705 · struct AuroraMessageArrival
+P3,A050,动画,消息左右插入及历史静态,.message-row.is-history,部分实现,原生弹簧/出现状态，Web 左右不同持续时间和子项 65ms 延时无逐条验收,public/index.html:1007 · .message-row.is-history,desktop/native-macos/Sources/UniNative/NapaChat.swift:705 · struct AuroraMessageArrival
+P3,A051,动画,消息左右插入及历史静态,.message-row:not(.is-history) .bubble,部分实现,原生弹簧/出现状态，Web 左右不同持续时间和子项 65ms 延时无逐条验收,public/index.html:1011 · .message-row:not(.is-history) .bubble,desktop/native-macos/Sources/UniNative/NapaChat.swift:705 · struct AuroraMessageArrival
+P3,A052,动画,消息左右插入及历史静态,".message-row:not(.is-history) .meta,
+    .message-row:not(.is-history) .content,
+    .message-row:not(.is-history) .quoted-content,
+    .message-row:not(.is-history) .chat-img,
+    .message-row:not(.is-history) .voice-message",部分实现,原生弹簧/出现状态，Web 左右不同持续时间和子项 65ms 延时无逐条验收,"public/index.html:1015 · .message-row:not(.is-history) .meta,
+    .message-row:not(.is-history) .content,
+    .message-row:not(.is-history) .quoted-content,
+    .message-row:not(.is-history) .chat-img,
+    .message-row:not(.is-history) .voice-message",desktop/native-macos/Sources/UniNative/NapaChat.swift:705 · struct AuroraMessageArrival
+P3,A053,动画,气泡 Hover 浮起,.bubble,尚未实现,原生气泡无同等位置与阴影过渡,public/index.html:1033 · .bubble,desktop/native-macos/Sources/UniNative/NapaChat.swift:359 · func messageRow
+P3,A054,动画,手柄与按钮交互反馈,".icon-btn,
+    .send-btn,
+    .join-btn",部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,"public/index.html:1117 · .icon-btn,
+    .send-btn,
+    .join-btn",desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A055,动画,录音指示脉冲,.icon-btn.is-recording,部分实现,原生长期电平与 Web 固定周期脉冲不同,public/index.html:1170 · .icon-btn.is-recording,desktop/native-macos/Sources/UniNative/NapaChat.swift:680 · struct VelocityWaveform
+P3,A056,动画,焦点描边和光线反馈,textarea,部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,public/index.html:1230 · textarea,desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A057,动画,引用/附件预览飞入,.quote-preview,部分实现,原生预览存在，动画锚点和时间函数不一致,public/index.html:1252 · .quote-preview,desktop/native-macos/Sources/UniNative/NapaChat.swift:446 · private var composer
+P3,A058,动画,手柄与按钮交互反馈,.quote-preview button,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:1288 · .quote-preview button,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A059,动画,引用/附件预览飞入,.image-preview,部分实现,原生预览存在，动画锚点和时间函数不一致,public/index.html:1302 · .image-preview,desktop/native-macos/Sources/UniNative/NapaChat.swift:446 · private var composer
+P3,A060,动画,手柄与按钮交互反馈,.image-preview button,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:1344 · .image-preview button,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A061,动画,自绘一级/二级菜单入场,.message-menu,尚未实现,系统菜单有系统动效，无等同 Web keyframes,public/index.html:1395 · .message-menu,desktop/native-macos/Sources/UniNative/NapaChat.swift:145 · .contextMenu
+P3,A062,动画,通用弹层打开/关闭,.confirm-modal,部分实现,原生偏移 scale opacity，Web 长短与关闭状态不同,public/index.html:1413 · .confirm-modal,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:45 · public var popup
+P3,A063,动画,通用弹层打开/关闭,.confirm-card,部分实现,原生偏移 scale opacity，Web 长短与关闭状态不同,public/index.html:1434 · .confirm-card,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:45 · public var popup
+P3,A064,动画,手柄与按钮交互反馈,".segment-btn,
+    .sound-toggle",部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,"public/index.html:1630 · .segment-btn,
+    .sound-toggle",desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A065,动画,焦点描边和光线反馈,.profile-field-grid textarea,部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,public/index.html:1669 · .profile-field-grid textarea,desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A066,动画,玻璃滑块焦点/按压,.glass-range,部分实现,系统 Slider 与 Web thumb 绘制不同,public/index.html:1799 · .glass-range,desktop/native-macos/Sources/UniNative/NapaPanels.swift:106 · 液态玻璃效果强度
+P3,A067,动画,玻璃滑块焦点/按压,.glass-range::-webkit-slider-thumb,部分实现,系统 Slider 与 Web thumb 绘制不同,public/index.html:1817 · .glass-range::-webkit-slider-thumb,desktop/native-macos/Sources/UniNative/NapaPanels.swift:106 · 液态玻璃效果强度
+P3,A068,动画,通用弹层打开/关闭,.confirm-modal.is-closing .confirm-card,部分实现,原生偏移 scale opacity，Web 长短与关闭状态不同,public/index.html:1928 · .confirm-modal.is-closing .confirm-card,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:45 · public var popup
+P3,A069,动画,手柄与按钮交互反馈,.message-menu button,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:1953 · .message-menu button,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A070,动画,登录注册表单摇动和淡入,.login-form.is-switching,部分实现,Web formSwitch 整表关键帧，Native 仅镶嵌昵称/标签过渡,public/index.html:2089 · .login-form.is-switching,desktop/native-macos/Sources/UniNative/NapaLogin.swift:107 · private func tab
+P3,A071,动画,首页卡片指针抬升,.home-card,部分实现,原生 spring 和 pointer 状态，Web 参数与轨迹不同,public/index.html:2203 · .home-card,desktop/native-macos/Sources/UniNative/NapaPages.swift:217 · .animation(style.spring
+P3,A072,动画,首页卡片阶梯入场,.home-card:nth-child(2),尚未实现,Web backwards 和独立 60/120/180ms，Native 无分卡片阶梯,public/index.html:2227 · .home-card:nth-child(2),desktop/native-macos/Sources/UniNative/NapaPages.swift:153 · struct NapaDestination
+P3,A073,动画,首页卡片阶梯入场,.home-card:nth-child(3),尚未实现,Web backwards 和独立 60/120/180ms，Native 无分卡片阶梯,public/index.html:2231 · .home-card:nth-child(3),desktop/native-macos/Sources/UniNative/NapaPages.swift:153 · struct NapaDestination
+P3,A074,动画,首页卡片阶梯入场,.home-status-card,尚未实现,Web backwards 和独立 60/120/180ms，Native 无分卡片阶梯,public/index.html:2295 · .home-status-card,desktop/native-macos/Sources/UniNative/NapaPages.swift:153 · struct NapaDestination
+P3,A075,动画,手柄与按钮交互反馈,".room-card,
+    .private-card",部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,"public/index.html:2393 · .room-card,
+    .private-card",desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A076,动画,手柄与按钮交互反馈,.admin-btn,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:2543 · .admin-btn,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A077,动画,管理用户及房间项过渡,.admin-user-btn,尚未实现,Native 缺对应 Web 细颗粒管理视图反馈,public/index.html:2599 · .admin-user-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:518 · struct NapaAdmin
+P3,A078,动画,管理用户及房间项过渡,.admin-room-item,尚未实现,Native 缺对应 Web 细颗粒管理视图反馈,public/index.html:2650 · .admin-room-item,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:518 · struct NapaAdmin
+P3,A079,动画,焦点描边和光线反馈,".forum-form input,
+    .forum-form textarea,
+    .report-form select,
+    .report-form textarea,
+    .report-note,
+    .comment-form textarea",部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,"public/index.html:2822 · .forum-form input,
+    .forum-form textarea,
+    .report-form select,
+    .report-form textarea,
+    .report-note,
+    .comment-form textarea",desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A080,动画,论坛编辑区域进场,.forum-composer-page,部分实现,不同视图树/过渡时序,public/index.html:2888 · .forum-composer-page,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:136 · withAnimation(style.fast)
+P3,A081,动画,手柄与按钮交互反馈,.editor-toolbar button,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:2962 · .editor-toolbar button,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A082,动画,手柄与按钮交互反馈,.forum-action-pill,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:3121 · .forum-action-pill,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A083,动画,手柄与按钮交互反馈,".forum-filter-btn,
+    .workspace-tab",部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,"public/index.html:3234 · .forum-filter-btn,
+    .workspace-tab",desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A084,动画,手柄与按钮交互反馈,.post-card,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:3271 · .post-card,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A085,动画,手柄与按钮交互反馈,button.workspace-item,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:3424 · button.workspace-item,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A086,动画,设置拨钮背景和把手迁移,.sonoma-switch,部分实现,原生 Toggle/事件不同，未匹配 CSS 前景,public/index.html:3470 · .sonoma-switch,desktop/native-macos/Sources/UniNative/NapaPanels.swift:38 · struct NapaPreferences
+P3,A087,动画,设置拨钮背景和把手迁移,.sonoma-switch::before,部分实现,原生 Toggle/事件不同，未匹配 CSS 前景,public/index.html:3480 · .sonoma-switch::before,desktop/native-macos/Sources/UniNative/NapaPanels.swift:38 · struct NapaPreferences
+P3,A088,动画,帖文详情和楼层段落进场,.post-detail,尚未实现,原生显示内容，无逐帖/逐楼相同关键帧,public/index.html:3514 · .post-detail,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:305 · func richContent
+P3,A089,动画,帖文详情和楼层段落进场,.comment-card,尚未实现,原生显示内容，无逐帖/逐楼相同关键帧,public/index.html:3579 · .comment-card,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:305 · func richContent
+P3,A090,动画,提示浮层进场,.toast,尚未实现,原生状态提示，缺共用 Web toastIn,public/index.html:3614 · .toast,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:428 · func show
+P3,A091,动画,减少动态效果覆盖,"*,
+      *::before,
+      *::after · @media (prefers-reduced-motion: reduce)",已实现但未实际验证,原生引擎有禁用或 identity，需实际系统辅助设置逐组件复测,"public/index.html:3920 · *,
+      *::before,
+      *::after",desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:8 · public var reduced
+P3,A092,动画,减少动态效果覆盖,body::before · @media (prefers-reduced-motion: reduce),已实现但未实际验证,原生引擎有禁用或 identity，需实际系统辅助设置逐组件复测,public/index.html:3929 · body::before,desktop/native-macos/Sources/UniMotionEngine/UniMotion.swift:8 · public var reduced
+P3,A094,动画,手柄与按钮交互反馈,.reaction-trigger,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:4351 · .reaction-trigger,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A095,动画,自绘一级/二级菜单入场,.reaction-picker,尚未实现,系统菜单有系统动效，无等同 Web keyframes,public/index.html:4397 · .reaction-picker,desktop/native-macos/Sources/UniNative/NapaChat.swift:145 · .contextMenu
+P3,A096,动画,手柄与按钮交互反馈,.reaction-picker button,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:4415 · .reaction-picker button,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A097,动画,手柄与按钮交互反馈,".notification-item,
+    .search-result-item",部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,"public/index.html:4488 · .notification-item,
+    .search-result-item",desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A098,动画,表情库弹出,.sticker-panel,部分实现,不同容器和效果,public/index.html:4567 · .sticker-panel,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker
+P3,A099,动画,手柄与按钮交互反馈,.sticker-tab,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:4620 · .sticker-tab,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A100,动画,手柄与按钮交互反馈,.sticker-item,部分实现,Native 有通用缩放和自身 hover，不等于每个 Web 控件手感、阴影与时序,public/index.html:4651 · .sticker-item,desktop/native-macos/Sources/UniNative/NapaDesign.swift:335 · .animation(style.motion.press
+P3,A101,动画,焦点描边和光线反馈,".sticker-form input,
+    .sticker-form textarea",部分实现,Native 部分自定义焦点材质，但没有相同逐组件伪元素和滤波,"public/index.html:4751 · .sticker-form input,
+    .sticker-form textarea",desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A102,动画,导航,页面切换帧调度及 560ms 稳定,部分实现,Web rAF、延时清理与 Native 0.52s 独立 transition,public/index.html:7579 · function setView,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:402 · func navigate
+P3,A105,动画,弹层,通知弹层 WAAPI 进入,部分实现,两端实拍，Web 手工 keyframes 及保留前态，原生 popup 的 opacity 偏移不同,public/scripts/napa-presentation.js:65 · function openNotifications,desktop/native-macos/Sources/UniNative/NapaPanels.swift:4 · struct NapaOverlayFrame
+P3,A106,动画,弹层,通知弹层 WAAPI 关闭,部分实现,原生动画关闭，但 focus 恢复、设 hidden 时间不同,public/scripts/napa-presentation.js:74 · function closeNotifications,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:470 · func closeOverlay
+P3,A107,动画,弹层,通知动画快速反向取消及代次,尚未实现,未看到和 Web WAAPI 相同的代次取消及状态联接,public/scripts/napa-presentation.js:31 · function cancel(),desktop/native-macos/Sources/UniNative/UniNativeApp.swift:428 · func show
+P3,A108,动画,弹层,搜索弹出和关闭过渡,部分实现,有弹层录像。Web getAnimations 采样在容器层没有报活动，需区分子卡片,public/index.html:6908 · function openSearchModal,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:428 · func show
+P3,A109,动画,材质,首页光环沿圆角周长滑动,尚未实现,Native 普通 hover，无同样逐像素指针围线轨迹,public/scripts/napa-optics.js:54 · function outline,desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A110,动画,材质,指针离开时残光衰减,尚未实现,Web 皮肤动态逐帧，Native 没有同轨迹,public/scripts/napa-optics.js:109 · function returnAmbient,desktop/native-macos/Sources/UniNative/NapaDesign.swift:302 · struct NapaButtonStyle
+P3,A111,动画,材质,主题明暗响应触发和取消,尚未实现,Native 改主题不保证同一 CSS 伪元素动线,public/scripts/napa-optics.js:183 · napa-theme-response,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:437 · func toggleTheme
+P3,A112,动画,材质,玻璃首页按需重新采样,部分实现,都有实际 GPU 采样，调度条件和画面参数不同,public/scripts/napa-crystal.js:217 · function render(){,desktop/native-macos/Sources/UniGlassEngine/GlassSurface.swift:165 · final class GlassRenderer
+P3,A113,动画,材质,滚动时转 CSS fallback，停止后重采样,部分实现,Web 在滚动切路径，Native 渲染更新机制不同,public/scripts/napa-crystal.js:241 · function afterScroll,desktop/native-macos/Sources/UniGlassEngine/GlassSurface.swift:165 · final class GlassRenderer
+P3,A114,动画,材质,WebGL 上下文丢失恢复,部分实现,原生渲染准备及失败回退，非逐时序等价,public/scripts/napa-crystal.js:136 · webglcontextrestored,desktop/native-macos/Sources/UniGlassEngine/GlassSurface.swift:165 · final class GlassRenderer
+P3,A115,动画,聊天,新消息插入及保留顶部滚动位置,部分实现,SwiftUI 有出现和列表动作，但没有对应 Web 左右独立序列,public/index.html:9063 · function appendMessage,desktop/native-macos/Sources/UniNative/NapaChat.swift:705 · struct AuroraMessageArrival
+P3,A116,动画,聊天,跟随最新并对已阅做时钟收尾,部分实现,两端具体滚动目标和弹簧不同,public/index.html:8852 · scrollToBottom,desktop/native-macos/Sources/UniNative/NapaChat.swift:247 · thread-end
+P3,A119,动画,头像,裁剪拖动绘制跟随指针,尚未实现,Native 头像上传链路缺失,public/index.html:8747 · renderAvatarCrop,—
+P3,A120,动画,音频,录音/通话电平按采样刷新,部分实现,实际电平采用不同时钟、动画参数、RTC 驱动,public/index.html:6614 · requestAnimationFrame,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:107 · .animation(style.motion.response
+P3,A121,动画,通话,呼叫岛阶段重布局,部分实现,不同相位布局及转场,public/scripts/uni-call.js:256 · function render(c),desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:82 · .animation(style.motion.callResponse
+P3,A122,动画,通话,通话详情展开收回及焦点,部分实现,原生窗口独立，未逐项目验收,public/scripts/uni-call.js:902 · function changeExpansion,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A123,动画,通话,来电重试期间提示层动态,部分实现,原生 RTC 相位有实现，真实权限和 Web 同窗动画未确认,public/index.html:4863 · uni-call,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel
+P3,A124,动画,编辑器,输入链接工具面板焦点转换,部分实现,不同原生编辑器焦点，布局过渡未验,public/index.html:5327 · #forumLinkPanel,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47 · func setLink

@@ -1,0 +1,147 @@
+﻿ID,功能域,目标单位,Web 路径、行号与符号,Native 路径、行号与符号,状态,分母,权限、状态与差异证据,运行证据编号
+F001,账号,密码登录,public/index.html:5051 · #loginForm,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:159 · func logIn,完整实现且实际验证,是,真实隔离账户进入首页和账户错误回归,N01
+F002,账号,用户注册,public/index.html:5049 · #registerTab,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:163 · func register,完整实现且实际验证,是,隔离注册回归含服务器确认,N02
+F003,账号,注册昵称,public/index.html:5057 · #usernameInput,desktop/native-macos/Sources/UniNative/NapaLogin.swift:65 · equals: .nickname,完整实现且实际验证,是,注册回归携带自订昵称,N02
+F004,账号,账号字符限制及错误,server.js:3698 · validateAuthPayload,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:145 · func normalizedAccount,部分实现,是,Web 清理输入与 Native 拒绝校验的时机不同,源码
+F005,账号,密码错误反馈,public/index.html:7787 · authError,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:916 · case ""authError""",完整实现且实际验证,是,隔离账号错误密码不建立身份,N01
+F006,账号,账号已存在反馈,server.js:4382 · 这个账号已经被注册了,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:916 · case ""authError""",已实现但未实际验证,是,同一服务判定，需复测重复注册提示及焦点,源码
+F007,账号,服务器登录限流,server.js:4371 · 尝试次数太多了,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:916 · case ""authError""",已实现但未实际验证,是,同一服务限额，无 Native 专项时序测试,源码
+F008,账号,主动退出及切换账号,public/index.html:5574 · #switchUserConfirm,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:445 · func switchAccount,已实现但未实际验证,是,相同身份清理目的，原生确认对话实现,源码
+F009,账号,密码不混入离线 Socket 队列,public/index.html:5911 · Never retain mutations,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:172 · private func authenticate,部分实现,是,Native 不用 Web Socket.IO 排队机制，有独立重连内存凭证和恢复路径,源码
+F010,账号,锁定期间错误及禁言,public/index.html:5931 · isBanned,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:997 · case ""messageError""",部分实现,是,服务端权威限制，Native 的剩余 UI 入口和管理反馈差异,源码
+F011,账号,跨网络自动重连,public/index.html:7774 · socket.on('disconnect',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:291 · func networkChanged,部分实现,是,原生退避和地区路由恢复不同于 Web 显示路径，断连回归已做,源码
+F012,资料,打开用户资料,public/index.html:5705 · #userProfileModal,desktop/native-macos/Sources/UniNative/NapaPanels.swift:276 · struct NapaProfile,已实现但未实际验证,是,同一事件及最小资料，按字段分项统计,源码
+F013,资料,编辑个人简介,public/index.html:5606 · #bioSave,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:615 · func saveBio,完整实现且实际验证,是,真实协议回归写入测试账号简介并读回,N02
+F014,资料,上传自定义头像,public/index.html:5591 · #avatarUpload,—,尚未实现,是,原生显示头像，有缓存，缺上传流程,源码
+F015,资料,头像裁剪拖动与倍率,public/index.html:5780 · #avatarCropScale,—,尚未实现,是,Native 头像视图只有展示,源码
+F016,资料,重设头像,public/index.html:5593 · #avatarReset,—,尚未实现,是,未找到 avatar reset 业务发送或按钮,源码
+F017,资料,选择预览和上传个人封面,public/index.html:5612 · #bannerUpload,—,尚未实现,是,原生读封面，缺选择上传,源码
+F018,资料,重置用户封面,public/index.html:5613 · #bannerReset,—,尚未实现,是,未接 profile banner reset,源码
+F019,资料,申请更改显示名,public/index.html:5628 · #renameSubmit,—,尚未实现,是,未接 rename display name,源码
+F020,资料,读取改名审批状态,public/index.html:7835 · rename status,—,尚未实现,是,未接 get rename status,源码
+F021,资料,资料社区摘要,public/index.html:6538 · function renderUserProfileCommunity,desktop/native-macos/Sources/UniNative/NapaPanels.swift:276 · struct NapaProfile,部分实现,是,优先显示个人信息，缺 Web 细分摘要和联动,源码
+F022,资料,查看资料时开始私聊,public/index.html:5727 · #profilePrivateChat,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:606 · func privateTarget,已实现但未实际验证,是,同服务账号 ID，未逐一核实在线退出边界,源码
+F023,资料,给用户评 Star,public/index.html:5729 · #profileStar,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:621 · func star,已实现但未实际验证,是,服务端每日限制，需跑重复/自己的账号,源码
+F024,资料,按 Stars 排序大厅,public/index.html:4915 · #sortUsersByStars,desktop/native-macos/Sources/UniNative/NapaChat.swift:794 · enum NapaDate,部分实现,是,原生聊天成员排序可见，尚需核对大厅和并列次序,源码
+F025,聊天,大厅取得群组,public/index.html:5194 · #roomList,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:417 · func refreshLobby,完整实现且实际验证,是,真实服务返回群组,N01
+F026,聊天,大厅取得在线用户,public/index.html:5205 · #privateList,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:417 · func refreshLobby,完整实现且实际验证,是,隔离两账户可用私聊目标,N01
+F027,聊天,进入群组,public/index.html:6837 · socket.emit('join room',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:668 · func open(_ target,完整实现且实际验证,是,真实房间和历史确认后显示,N01
+F028,聊天,打开一对一私聊,public/index.html:8704 · socket.emit('open private chat',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:668 · func open(_ target,完整实现且实际验证,是,真实私聊发送和接收作为验证,N01
+F029,聊天,离开当前房间,public/index.html:9499 · function returnFromChat,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:419 · func leave,已实现但未实际验证,是,原生 leave room 及清理列表,源码
+F030,聊天,建群邀请码校验,public/index.html:5197 · #createRoomCode,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:345 · func createGroup,已实现但未实际验证,是,同服务端校验，输入状态及过期专项待验,源码
+F031,聊天,管理员生成和显示建群码,server.js:86 · groupInvite,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:395 · case .admin,尚未实现,是,原生管理入口未接邀请码生成/展示完整链,源码
+F032,聊天,群聊文字发送,public/index.html:9383 · sendReliableMessage('chat message',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:685 · func send(_ text,完整实现且实际验证,是,同 ack 流；Web 与 Native 两个隔离账号实时双向收发,N01 G15
+F033,聊天,私聊文字双向,public/index.html:8704 · open private chat,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:685 · func send(_ text,完整实现且实际验证,是,两隔离 Swift 客户端读回私聊,N01
+F034,聊天,聊天 UTF-16 长度与行尾,public/index.html:4994 · #input,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:685 · func send(_ text,部分实现,是,编码校验共享服务，Native 输入和长度反馈不同,源码
+F035,聊天,聊天历史边界游标,public/index.html:9325 · sendReliableMessage,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:397 · func loadOlder,已实现但未实际验证,是,有游标与去重逻辑；回归只确认首次历史，未单测翻到末页,N01 部分
+F036,聊天,阅读历史时新消息胶囊与跳转,public/index.html:4957 · #newMessageBtn,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:366 · func markRead(through,部分实现,是,Web 有明确的新消息按钮；Native 有回执与滚动辅助，触发状态不同,源码
+F037,聊天,群聊已读回执,public/index.html:6970 · mark room read,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:366 · func markRead(through,已实现但未实际验证,是,服务端接受游标，滚动边界未实跑,源码
+F038,聊天,私聊未读及会话入口计数,public/index.html:7965 · unread:update,"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:1112 · case ""unread:update""",已实现但未实际验证,是,有 CUA 前台状态，精确计数及清零待专测,源码
+F039,聊天,首次发送确认,public/index.html:9325 · sendReliableMessage,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:742 · private func submit(_ message,完整实现且实际验证,是,测试真实服务 ACK 与回读,N01
+F040,聊天,ACK 失联后重试及服务去重,public/index.html:9325 · sendReliableMessage,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:724 · func retryUnconfirmed,部分实现,是,有同 ID 重试与失联恢复，Web 相同 UI 按钮及多媒体队列行为有差异,源码
+F041,聊天,当前会话文字草稿,public/index.html:3013 · draft,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:720 · func setDraft,已实现但未实际验证,是,原生按会话暂存,源码
+F042,聊天,聊天打字提示,public/index.html:11549 · socket.emit('typing',—,尚未实现,是,Web 有发送、撤销及接收显示；Native 源码无 typing 入口,源码
+F043,聊天,@ 提及选择与替换,public/index.html:4977 · #mentionBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:764 · struct NapaMention,部分实现,是,可选在线人名，键盘交互与搜索组织不同,源码
+F044,聊天,消息复制,public/index.html:9395 · function openMessageMenu,desktop/native-macos/Sources/UniNative/NapaChat.swift:675 · NSPasteboard.general,不适用于 Native,否,当前 Web 菜单不提供复制；Native 有系统剪贴板，单列其独有能力,源码
+F045,聊天,消息引用发送,public/index.html:4966 · #quotePreviewClose,desktop/native-macos/Sources/UniNative/NapaChat.swift:23 · quote,已实现但未实际验证,是,原生写兼容引用前缀,源码
+F046,聊天,原消息引用定位,public/index.html:3156 · reply,desktop/native-macos/Sources/UniNative/NapaChat.swift:386 · let matches = session.messages.lazy,部分实现,是,已加载且内容唯一时寻找，缺旧消息歧义保真,源码
+F047,聊天,本人消息撤回,public/index.html:9409 · socket.emit('recall message',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:412 · func recall,已实现但未实际验证,是,同服务器授权，过期规则需实测,源码
+F048,聊天,消息 Reaction 增删,public/index.html:9014 · socket.emit('message reaction',desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:788 · func react,已实现但未实际验证,是,同事件，需测试多端已选状态,源码
+F049,聊天,Reaction 参与者提示,public/index.html:7980 · reaction:update,desktop/native-macos/Sources/UniNative/NapaChat.swift:731 · struct NapaReactions,部分实现,是,原生汇总，展示内容和悬浮细节不同,源码
+F050,图片,从磁盘发送聊天图片,public/index.html:4987 · #imageInput,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:699 · func sendImage,完整实现且实际验证,是,隔离协议真实图片票据和回读,N01
+F051,图片,拖入/粘贴聊天图片,public/index.html:4987 · imageInput,desktop/native-macos/Sources/UniNative/NapaChat.swift:870 · class AuroraPasteEditor,已实现但未实际验证,是,原生拖放和粘贴入口，实际 GUI 未跑,源码
+F052,图片,移除待发图片,public/index.html:4974 · #imagePreviewClear,desktop/native-macos/Sources/UniNative/NapaChat.swift:24 · attachments,已实现但未实际验证,是,原生待发区域有删除，未核实顺序和禁用态,源码
+F053,图片,图片接收与解码,public/index.html:9377 · chat image,desktop/native-macos/Sources/UniNative/NapaChat.swift:7 · struct NapaChat,完整实现且实际验证,是,隔离图片发送、真实消息类型确认，截图仅证实选中场景,N01
+F054,图片,图片大图及原始内容,public/index.html:1018 · chat-img,desktop/native-macos/Sources/UniNative/NapaImages.swift:78 · struct NapaMessageImage,部分实现,是,Web 新标签原图，Native 自有查看器并可保存,源码
+F055,语音,录制并发送语音消息,public/index.html:4981 · #voiceBtn,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:75 · func startRecording,部分实现,是,AAC 路径及权限保护，Web 格式和设备未全验,源码
+F056,语音,播放语音消息,public/index.html:1105 · audio,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:219 · func play,部分实现,是,原生多档倍速，不全覆盖旧浏览器容器,源码
+F057,语音,暂停取消与失败恢复,public/index.html:11711 · function stopRecording,desktop/native-macos/Sources/UniAudioCore/UniVoiceSession.swift:110 · func cancel,部分实现,是,不同草稿生命周期，实物设备未授权,源码
+F058,表情,打开与发送服务器贴纸,public/index.html:4984 · #stickerBtn,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker,已实现但未实际验证,是,原生读取实际目录及发送,源码
+F059,表情,官方/个人/创作者分页和分类,public/index.html:4609 · sticker-tab,desktop/native-macos/Sources/UniNative/NapaChat.swift:877 · struct AuroraStickerPicker,部分实现,是,原生分类功能有限，缺 Web 全组状态,源码
+F060,表情,上传个人表情包资源,public/index.html:4988 · #stickerUploadInput,—,尚未实现,是,原生发送已有表情，无上传入口,源码
+F061,表情,移除个人表情,public/index.html:10473 · socket.emit('delete sticker',—,尚未实现,是,未接删除,源码
+F062,表情,申请官方表情创作者,public/index.html:10561 · apply sticker creator,—,尚未实现,是,无相应表单和事件,源码
+F063,表情,提交官方表情,public/index.html:4989 · #stickerOfficialInput,—,尚未实现,是,无官方投稿,源码
+F064,搜索,全局搜索入口,public/index.html:4874 · #globalSearchOpen,desktop/native-macos/Sources/UniNative/NapaPanels.swift:317 · struct NapaSearch,已实现但未实际验证,是,连接真实搜索协议，需对比联动,源码
+F065,搜索,按类型过滤搜索,public/index.html:4454 · search-scope,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:658 · func search,部分实现,是,原生全局请求，缺全部可选搜索范围,源码
+F066,搜索,跳到论坛帖子,public/index.html:6826 · item.targetId,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type,已实现但未实际验证,是,结果类型路由，需单独实测,源码
+F067,搜索,跳到群聊或私聊消息,public/index.html:8704 · open private chat,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type,部分实现,是,需已加载或能打开目标，Web 目标消息滚动路由有差异,源码
+F068,搜索,跳到用户与公告,public/index.html:7976 · search results,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type,部分实现,是,公告打开信箱和单条锚点不同,源码
+F069,社区,列表读取和刷新,public/index.html:5273 · #forumPostList,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:432 · func refreshForum,完整实现且实际验证,是,真实隔离帖列表和读取用例,N02
+F070,社区,排序最新发布/更新/最多互动,public/index.html:3234 · forum-filter-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:252 · func filterBar,已实现但未实际验证,是,原生分组选择，排序边界未全验,源码
+F071,社区,筛选我的/收藏/有图/已编辑,public/index.html:3234 · forum-filter-btn,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:252 · func filterBar,已实现但未实际验证,是,保留同选项及真实服务结果,源码
+F072,社区,帖子列表分页,server.js:2378 · emitForumPosts,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:444 · func loadMorePosts,已实现但未实际验证,是,有游标请求，历史、多筛选叠加待验,源码
+F073,社区,查看帖子详情,public/index.html:5277 · #forumPostDetail,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:455 · func openPost,完整实现且实际验证,是,隔离测试真实详情后端返回,N02
+F074,社区,创建并持久化帖子,public/index.html:5340 · #forumPostSubmit,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:462 · func publishPost,完整实现且实际验证,是,隔离发布，独立会话回读,N02
+F075,社区,编辑本人帖子,public/index.html:9874 · update forum post,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:466 · func editPost,完整实现且实际验证,是,隔离修改后内容读回,N02
+F076,社区,删除本人帖子,public/index.html:10062 · delete forum post,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:476 · func deletePost,完整实现且实际验证,是,隔离删除的多端结果,N02
+F077,社区,点赞及取消帖子点赞,public/index.html:10097 · toggle post like,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:591 · func toggleLike,已实现但未实际验证,是,权限由同服务器判断，反复切换未验,源码
+F078,社区,收藏及取消帖子收藏,public/index.html:7356 · toggle post favorite,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:590 · func toggleFavorite,已实现但未实际验证,是,有服务器事件，工作台联动未专项,源码
+F079,社区,发表评论,public/index.html:5283 · #forumCommentSubmit,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:593 · func comment(on,完整实现且实际验证,是,隔离帖真实评论服务路由,N02
+F080,社区,回复楼内评论,public/index.html:5279 · #forumReplyTarget,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:593 · func comment(on,已实现但未实际验证,是,父评论 ID、有边界约束，尚需操作验证,源码
+F081,社区,点赞评论,public/index.html:10195 · toggle comment like,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:487 · func toggleCommentLike,已实现但未实际验证,是,无相同已点状态专项,源码
+F082,社区,删除自己评论,public/index.html:10181 · delete forum comment,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:482 · func deleteComment,已实现但未实际验证,是,真实删除协议，普通权限回归需扩展,源码
+F083,社区,论坛举报原因与补充提交,public/index.html:5751 · #reportForm,—,尚未实现,是,Native 缺 reporter UI 和 report forum post,源码
+F084,编辑器,粗体/斜体和下划线,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:6 · public enum Format,部分实现,是,基于 Markdown/NSAttributedString，选区行为并非浏览器 contenteditable,源码
+F085,编辑器,删除线,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:101 · strikethrough,已实现但未实际验证,是,需要 Compose 实际选区复测,源码
+F086,编辑器,一级/二级标题,public/index.html:5308 · data-editor-command,"desktop/native-macos/Sources/UniNativeEditor/EditorMarkup.swift:11 · heading = ""h2""",已实现但未实际验证,是,原生转换同语义,源码
+F087,编辑器,项目/编号列表,public/index.html:5308 · data-editor-command,desktop/native-macos/Sources/UniNativeEditor/EditorMarkup.swift:12 · case bullet,部分实现,是,原生语义，缺多级与游标连续性专项,源码
+F088,编辑器,引用块及代码,public/index.html:5308 · data-editor-command,"desktop/native-macos/Sources/UniNativeEditor/EditorMarkup.swift:11 · quote = ""blockquote""",部分实现,是,代码块与内联转换差异，按交互矩阵验证,源码
+F089,编辑器,链接插入与回显,public/index.html:5322 · #forumLinkInsert,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:32 · 链接,部分实现,是,原生 URL 校验、NSAttributedString，光标和撤销需对测,源码
+F090,编辑器,插入帖子图片,public/index.html:5323 · #forumImageInsert,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:526 · func uploadPostImage,完整实现且实际验证,是,真实媒体票据、帖子资源绑定和读取通过,N02
+F091,编辑器,预览和切回编辑,public/index.html:5324 · #forumPreviewToggle,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:135 · 预览,已实现但未实际验证,是,原生渲染预览，格式保真需矩阵,源码
+F092,编辑器,本地草稿自动保存与恢复,public/index.html:5301 · #forumDraftRestore,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:275 · func restoreNewDraft,部分实现,是,Native 原生草稿、不同恢复确认和冲突分支,源码
+F093,编辑器,丢弃组织化草稿,public/index.html:5302 · #forumDraftDiscard,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:295 · func closeEditor,部分实现,是,Native 可取消和存储，部分 Web 确认入口缺失,源码
+F094,工作台,我的帖子,public/index.html:7369 · /api/me/posts,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace,完整实现且实际验证,是,真实工作台写入后读取个人帖,N02
+F095,工作台,我的评论,public/index.html:7370 · /api/me/comments,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace,已实现但未实际验证,是,原生读取项目，未验证分页深处,源码
+F096,工作台,回复我的,public/index.html:7371 · /api/me/replies,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace,已实现但未实际验证,是,原生读取项目，未验证定位楼层,源码
+F097,工作台,我的收藏,public/index.html:7372 · /api/me/favorites,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace,已实现但未实际验证,是,真实列表读回，行为未专项,源码
+F098,工作台,通知偏好读取与保存,public/index.html:7373 · /api/me/notification-preferences,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:574 · func setNoticePreference,已实现但未实际验证,是,真实 HTTP 写入，逐类别未测试,源码
+F099,工作台,社区草稿入口,public/index.html:3213 · workspace-tab,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:410 · struct NapaWorkspace,部分实现,是,原生本地草稿管理与 Web 多草稿提示不完全一致,源码
+F100,通知,通知列表及实时推送,public/index.html:7927 · socket.on('notification:new',"desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:1106 · case ""notification:new""",已实现但未实际验证,是,真实事件接收，需单独客户端场景,源码
+F101,通知,全部与未读过滤,public/index.html:4460 · filter-pill,desktop/native-macos/Sources/UniNative/NapaPanels.swift:191 · struct NapaNotifications,已实现但未实际验证,是,两态入口，未专项视觉比较,源码
+F102,通知,单项已读,public/index.html:6825 · mark notification read,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:623 · func markNotificationRead,完整实现且实际验证,是,真实隔离通知返回/标记用例,N02
+F103,通知,全部已读,public/index.html:5518 · #notificationReadAll,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:624 · func markAllNotificationsRead,已实现但未实际验证,是,同后端事件,源码
+F104,通知,点击导航至精确目标,public/index.html:7927 · notification:new,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:565 · func jump(type,部分实现,是,房间和帖子路由，旧消息、评论锚点差异,源码
+F105,公告,打开公告信箱,public/index.html:5553 · #bulletinModal,desktop/native-macos/Sources/UniNative/NapaPanels.swift:255 · struct NapaBulletins,已实现但未实际验证,是,真实 get bulletins,源码
+F106,公告,单项公告已读,public/index.html:6732 · mark bulletin read,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:626 · func readBulletin,已实现但未实际验证,是,事件一致，未实际验证,源码
+F107,公告,公告全部已读,public/index.html:5563 · #bulletinMarkAll,—,尚未实现,是,未找到批量公告已读原生事件,源码
+F108,管理,管理员入口与普通用户拦截,public/index.html:4943 · #adminOpen,desktop/native-macos/Sources/UniNative/NapaCommunity.swift:518 · struct NapaAdmin,完整实现且实际验证,是,原生管理员身份和普通权限隔离通过,N04
+F109,管理,管理员状态概览/在线/用户/房间,public/index.html:7839 · admin get dashboard,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:627 · func refreshAdmin,部分实现,是,原生概览字段小于 Web，各写操作分列,源码
+F110,管理,发布管理公告,public/index.html:5461 · #adminBulletinForm,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:632 · func publishAdminBulletin,完整实现且实际验证,是,服务器记录发布者，独立会话回读,N04
+F111,管理,清空历史管理操作,public/index.html:5425 · #adminClearHistory,—,尚未实现,是,不存在原生入口，该功能不在真实库执行,源码
+F112,管理,删除聊天组,public/index.html:11382 · admin delete room,—,尚未实现,是,Native 未接该写操作,源码
+F113,管理,修改用户昵称,public/index.html:5481 · #adminRenameForm,—,尚未实现,是,Native 管理端没接用户修正入口,源码
+F114,管理,重置他人密码,public/index.html:5489 · #adminPasswordForm,—,尚未实现,是,没有原生操作，未触及真实密码,源码
+F115,管理,审核改名申请,public/index.html:11338 · admin decide rename,—,尚未实现,是,缺审核队列与通过/拒绝,源码
+F116,管理,举报队列与查看原帖,public/index.html:8330 · admin open reported post,—,尚未实现,是,缺 Native 审核队列与跳转,源码
+F117,管理,处理举报及关联删除/限制,public/index.html:11170 · admin handle report,—,尚未实现,是,缺处理 UI/事件，原生普通删除另计,源码
+F118,管理,表情创作者审批,public/index.html:11230 · admin decide sticker creator,—,尚未实现,是,缺原生后台交互,源码
+F119,管理,官方表情投稿审核,public/index.html:11299 · admin decide sticker submission,—,尚未实现,是,缺原生后台交互,源码
+F120,管理,孤立帖子图片维护,public/index.html:11059 · admin cleanup post images,—,尚未实现,是,未看到维护入口或事件,源码
+F121,通话,拨出一对一语音,public/index.html:4928 · #privateCallOpen,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel,部分实现,是,原生 RTC + 真实 SDP/ICE，合成 Native↔Native 回归；Web↔Native 本轮未验证,源码
+F122,通话,接受来电,public/index.html:5837 · uni-call-accept,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:127 · func accept,部分实现,是,合成状态机覆盖，真实声学未验,源码
+F123,通话,拒接来电,public/index.html:5834 · uni-call-danger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:155 · func end(),部分实现,是,多端与清理路径对照不足,源码
+F124,通话,挂断/取消/断线,public/index.html:5834 · uni-call-danger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:155 · func end(),部分实现,是,合成资源生命周期通过，外网重连未测,源码
+F125,通话,麦克风静音与恢复,public/index.html:5827 · uni-call-button,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:174 · func toggleMute,部分实现,是,真实硬件 DSP 未验,源码
+F126,通话,声音电平及音量波纹,public/index.html:5893 · uniCallVolume,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:101 · level,部分实现,是,原生实际音量事件但 Web 显示样式不同,源码
+F127,通话,选择输入设备,public/index.html:5867 · uni-call-device-trigger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:188 · func chooseAudioRoute,外部条件阻塞,是,路由代码存在，本轮没有物理设备授权,源码
+F128,通话,选择输出设备,public/index.html:5867 · uni-call-device-trigger,desktop/native-macos/Sources/UniCallNative/UniCallController.swift:188 · func chooseAudioRoute,外部条件阻塞,是,路由代码存在，本轮没有物理设备授权,源码
+F129,通话,接收音量控制,public/index.html:5895 · #uniCallVolume,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel,部分实现,是,Native 设备/静音覆盖，缺等价独立远端音量滑块,源码
+F130,通话,通话时长与链路提示,"public/index.html:5821 · data-call=""time""",desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:33 · view.startedAt,部分实现,是,原生有计时和延迟，质量指标阈值待对测,源码
+F131,通话,通话最小化和重新展开,public/index.html:5857 · uni-call-collapse,desktop/native-macos/Sources/UniNative/ResonanceCallPanel.swift:4 · struct ResonanceCallPanel,部分实现,是,原生小窗/呼叫岛结构不同，逐状态视觉未验,源码
+F132,设置,系统浅色/深色/跟随系统,public/index.html:1630 · segment-btn,desktop/native-macos/Sources/UniNative/NapaPanels.swift:38 · struct NapaPreferences,已实现但未实际验证,是,两端支持，色值和持续性另于 UI 审计,源码
+F133,设置,液态玻璃强度,public/index.html:5654 · #glassRange,desktop/native-macos/Sources/UniNative/NapaPanels.swift:106 · 液态玻璃效果强度,部分实现,是,同目标但合成路径参数含义有差异,源码
+F134,设置,透明度辅助功能,public/index.html:5662 · #transparencyMode,desktop/native-macos/Sources/UniNative/NapaPanels.swift:119 · 减少透明度,部分实现,是,Native 结合系统，选项及过渡有差异,源码
+F135,设置,消息提示音,public/index.html:5673 · #soundToggle,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:369 · NSSound,部分实现,是,原生系统音和 Web 合成提示音不同,源码
+F136,设置,个人简介编辑区域,public/index.html:5604 · #bioInput,desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:615 · func saveBio,完整实现且实际验证,是,真实测试账号更新，布局另计,N02
+F137,运行环境,PWA 清单及安装,public/index.html:12 · /manifest.json,—,不适用于 Native,否,浏览器安装机制对已是 macOS 包的应用不适用,源码
+F138,范围排除,调试场景/截图参数,public/index.html:6965 · capture,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:110 · UNI_QA_PAGE,不适用于 Native,否,测试开发入口，不纳入 Web 产品分母,源码
+F139,范围排除,原生独有 Classic 时光机,public/scripts/uni-call.js:170 · Sonoma,desktop/native-macos/Sources/UniNative/UniNativeApp.swift:152 · uni-resonance-classic,不适用于 Native,否,当前 Web 无同一彩蛋，独有能力分列,源码
+F140,范围排除,视频通话/屏幕共享/多人通话,public/index.html:5837 · uni-call-accept,—,不适用于 Native,否,现有 Uni Call 仅单人音频互通，未将提案计入 Web,源码
+F141,范围排除,通用文件消息/转发/消息收藏,public/index.html:4960 · #composer,—,不适用于 Native,否,当前 Web 没有真实业务契约，帖子收藏另计,源码
+F142,聊天,消息朗读,public/index.html:9280 · function readMessage,—,尚未实现,是,Web SpeechSynthesis；原生没有这项业务入口,源码
+F143,编辑器,编辑器左对齐,"public/index.html:5319 · data-editor-command=""justifyLeft""",—,尚未实现,是,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,源码
+F144,编辑器,编辑器居中,"public/index.html:5320 · data-editor-command=""justifyCenter""",—,尚未实现,是,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,源码
+F145,编辑器,编辑器右对齐,"public/index.html:5321 · data-editor-command=""justifyRight""",—,尚未实现,是,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,源码
+F146,编辑器,编辑器清除格式,"public/index.html:5325 · data-editor-command=""removeFormat""",—,尚未实现,是,Web 真实工具栏按钮；Native 工具栏及操作模型没有该项,源码
