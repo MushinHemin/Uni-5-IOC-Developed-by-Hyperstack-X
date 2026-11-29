@@ -43,6 +43,7 @@ struct NapaCrystalSurface: View, Animatable {
     var role: GlassRole = .card
     var textRect: CGRect = .zero
     var metaRect: CGRect = .zero
+    var textLight: Bool = true
     var metaLight: Bool = true
 
     typealias Quad = AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>>
@@ -70,7 +71,8 @@ struct NapaCrystalSurface: View, Animatable {
                 if viewport.width > 0, viewport.height > 0 {
                     GlassSurface(renderer: renderer, frame: g.frame(in: .named("NapaStage")), viewport: viewport,
                                  radius: radius, role: role, optics: optics, quality: style.quality,
-                                 dark: style.dark, textRect: textRect, metaRect: metaRect, metaLight: metaLight)
+                                 dark: style.dark, textRect: textRect, metaRect: metaRect,
+                                 textLight: textLight, metaLight: metaLight)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: radius))

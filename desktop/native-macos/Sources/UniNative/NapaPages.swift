@@ -3,16 +3,18 @@ import UniNativeCore
 
 struct NapaHome: View {
     @Environment(\.napa) private var style
+    @Environment(\.napaSize) private var viewport
     @ObservedObject var session: ChatSession
     let actions: NapaActions
     let size: CGSize
+    @NapaState private var entered = Date()
 
     var body: some View {
         VStack(spacing: 0) {
             header
             NapaRule()
             GeometryReader { proxy in
-                VStack(spacing: 14) {
+                VStack(spacing: NapaTokens.groupGap) {
                     if style.classic {
                         ScrollView { VStack(spacing: 9) { classicDestinations } }
                     } else if size.width >= 790 {
@@ -20,7 +22,8 @@ struct NapaHome: View {
                     } else {
                         ScrollView { VStack(spacing: 12) { destinations(height: 150) } }
                     }
-                    status
+                    status.napaEntrance(.homeCard, start: style.classic ? nil : entered,
+                                        delay: NapaTokens.Home.entranceInterval * 3)
                 }
                 .padding(18)
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -33,7 +36,7 @@ struct NapaHome: View {
         .napaGlass(.homeStructure, radius: windowRadius)
     }
 
-    private var windowRadius: CGFloat { style.corner(min(48, max(36, size.width * 0.0367))) }
+    private var windowRadius: CGFloat { style.corner(NapaTokens.windowRadius(viewport: viewport.width)) }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 18) {
@@ -41,7 +44,7 @@ struct NapaHome: View {
                 Text(style.classic ? "BELUGA CHAT" : "UNI 5.6 NAPA VALLEY").font(.system(size: 13, weight: .heavy)).tracking(1.1)
                     .foregroundStyle(style.secondary)
                 Text("欢迎回来，\(session.user?.name ?? "")")
-                    .font(.system(size: style.classic ? 24 : min(52, size.width * 0.055), weight: .bold))
+                    .font(.system(size: style.classic ? 24 : min(52, max(30, viewport.width * 0.05)), weight: .bold))
                     .lineSpacing(-3)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("选择你想进入的空间。").font(.system(size: 15)).foregroundStyle(style.secondary)
@@ -75,8 +78,10 @@ struct NapaHome: View {
         Button { actions.show(.settings) } label: {
             HStack(spacing: 9) {
                 NapaAvatar(value: session.user?.avatar, name: session.user?.name ?? "")
-                Text(session.user?.name ?? "").lineLimit(1)
-                Text("账户与设置").font(.system(size: 12)).foregroundStyle(style.secondary).fixedSize()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.user?.name ?? "").lineLimit(1)
+                    Text("账户与设置").font(.system(size: 12)).foregroundStyle(style.secondary).fixedSize()
+                }
             }
             .frame(maxWidth: 206)
         }
@@ -110,26 +115,27 @@ struct NapaHome: View {
     }
 
     private var cards: some View {
-        HStack(spacing: 14) { destinations(height: nil) }
+        HStack(spacing: NapaTokens.groupGap) { destinations(height: nil) }
             .frame(maxHeight: .infinity)
     }
 
     @ViewBuilder private func destinations(height: CGFloat?) -> some View {
         destination("聊天", icon: "chat", description: "进入群组、私聊和实时会话。",
                     tags: ["聊天组 \(session.targets.filter { $0.kind == .group }.count)", "在线 \(session.people.count)"],
-                    page: .lobby, height: height)
+                    page: .lobby, height: height, index: 0)
         destination("论坛", icon: "forum", description: "浏览帖子、发布想法、参与评论。",
                     tags: [session.forumPosts.isEmpty ? "社区空间" : "帖子 \(session.forumPosts.count)", "实时评论"],
-                    page: .forum, height: height)
+                    page: .forum, height: height, index: 1)
         destination("我的内容", icon: "workspace", description: "管理帖子、评论、收藏、本机草稿与通知偏好。",
-                    tags: ["社区工作台", "通知偏好"], page: .workspace, height: height)
+                    tags: ["社区工作台", "通知偏好"], page: .workspace, height: height, index: 2)
     }
 
     private func destination(_ title: String, icon: String, description: String, tags: [String],
-                             page: NapaPage, height: CGFloat?) -> some View {
+                             page: NapaPage, height: CGFloat?, index: Int) -> some View {
         NapaDestination(title: title, icon: icon, note: description, tags: tags,
-                        radius: min(40, max(30, size.width * 0.0322)), compact: height != nil) { actions.navigate(page) }
+                        radius: NapaTokens.cardRadius(viewport: viewport.width), compact: height != nil) { actions.navigate(page) }
             .frame(height: height)
+            .napaEntrance(.homeCard, start: entered, delay: Double(index) * NapaTokens.Home.entranceInterval)
     }
 
     private var status: some View {
@@ -152,6 +158,8 @@ struct NapaHome: View {
 
 private struct NapaDestination: View {
     @Environment(\.napa) private var style
+    @Environment(\.napaSize) private var viewport
+    @Environment(\.glassRenderer) private var renderer
     let title: String
     let icon: String
     let note: String
@@ -161,9 +169,19 @@ private struct NapaDestination: View {
     let action: () -> Void
     @NapaState private var hover = false
     @NapaState private var measured: [String: CGRect] = [:]
+    @NapaState private var stageOrigin = CGPoint.zero
 
     private var crystalSpace: String { "Crystal-" + icon }
-    private var metaLight: Bool { style.dark || icon != "chat" }
+    private func lightInk(for key: String) -> Bool {
+        guard style.useOptics, let renderer, let bounds = measured[key] else { return style.dark }
+        return renderer.prefersLightInk(at: bounds.offsetBy(dx: stageOrigin.x, dy: stageOrigin.y),
+                                        viewport: viewport, dark: style.dark)
+    }
+
+    private func ink(for key: String) -> Color {
+        guard style.useOptics, renderer != nil else { return key == "text" ? style.ink : style.secondary }
+        return Color(hex: lightInk(for: key) ? 0xf5f9ff : 0x0b1c30)
+    }
     private func measure(_ key: String) -> some View {
         GeometryReader { proxy in
             Color.clear.preference(key: CrystalBounds.self, value: [key: proxy.frame(in: .named(crystalSpace))])
@@ -180,50 +198,62 @@ private struct NapaDestination: View {
                 HStack(spacing: 10) {
                     if compact { badge }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(title).font(.system(size: 24, weight: .bold))
-                        Text(note).font(.system(size: 16, weight: .medium)).lineSpacing(3)
+                        Text(title).font(.system(size: NapaTokens.Home.titleSize, weight: .bold))
+                        Text(note).font(.system(size: NapaTokens.fieldSize)).lineSpacing(3)
                     }
-                    .foregroundStyle(!style.useOptics ? style.ink : Color(hex: 0xf5f9ff))
-                    .shadow(color: !style.useOptics ? .clear : .black.opacity(0.28), radius: 4, y: 1)
+                    .foregroundStyle(ink(for: "text"))
                     .background(measure("text"))
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {
                     ForEach(tags, id: \.self) { tag in
                         Text(tag).font(.system(size: 12, weight: .heavy))
-                            .padding(.horizontal, 10).frame(height: 28)
-                            .foregroundStyle(!style.useOptics ? style.ink :
-                                                Color(hex: metaLight ? 0xf5f9ff : 0x16263d))
-                            .shadow(color: !style.useOptics || !metaLight ? .clear : .black.opacity(0.40), radius: 4)
+                            .padding(.horizontal, 10).frame(height: NapaTokens.Home.tagHeight)
+                            .foregroundStyle(ink(for: "meta"))
+                            .background(NapaTokens.tagFill(dark: style.dark), in: Capsule())
+                            .overlay(Capsule().strokeBorder(style.line, lineWidth: 1))
                     }
                 }
                 .background(measure("meta"))
             }
-            .padding(compact ? 14 : 23)
+            .padding(compact ? NapaTokens.groupGap : NapaTokens.Home.cardPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .coordinateSpace(name: crystalSpace)
             .onPreferenceChange(CrystalBounds.self) { measured = $0 }
+            .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .named("NapaStage")).origin }) { stageOrigin = $0 }
             .contentShape(RoundedRectangle(cornerRadius: radius))
             .background {
                 NapaCrystalSurface(radius: radius, optics: style.optics, textRect: measured["text"] ?? .zero,
-                                   metaRect: measured["meta"] ?? .zero, metaLight: metaLight)
+                                   metaRect: measured["meta"] ?? .zero,
+                                   textLight: lightInk(for: "text"), metaLight: lightInk(for: "meta"))
                     .animation(style.motion.material, value: style.optics)
             }
             .napaGlass(.lens, radius: radius)
         }
-        .buttonStyle(.plain)
-        .scaleEffect(hover && !style.reduceMotion ? 1.008 : 1)
-        .offset(y: hover && !style.reduceMotion ? -3 : 0)
-        .animation(style.spring, value: hover)
+        .buttonStyle(NapaCardInteraction(hover: hover))
         .onHover { hover = $0 }
     }
 
     private var badge: some View {
         NapaIcon(name: icon, size: 24).foregroundStyle(.white)
-            .frame(width: 54, height: 54)
+            .frame(width: NapaTokens.Home.badge, height: NapaTokens.Home.badge)
             .background(LinearGradient(colors: [style.blue, Color(hex: 0x6aa9ff)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 22))
+                        in: RoundedRectangle(cornerRadius: NapaTokens.Home.badgeRadius))
             .shadow(color: style.blue.opacity(0.23), radius: 12, y: 6)
+    }
+}
+
+private struct NapaCardInteraction: ButtonStyle {
+    @Environment(\.napa) private var style
+    let hover: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .scaleEffect(style.reduceMotion ? 1 : pressed ? 0.985 : hover ? 1.008 : 1)
+            .offset(y: style.reduceMotion || pressed ? 0 : hover ? -3 : 0)
+            .animation(style.motion.webLift, value: hover)
+            .animation(style.motion.webLift, value: pressed)
     }
 }
 

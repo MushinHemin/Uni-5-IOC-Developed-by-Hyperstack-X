@@ -119,8 +119,8 @@ fragment float4 uniGlassFragment(Vertex v [[stage_in]], texture2d<float> scene [
     c = mix(c, float3(.88, .94, 1.0), min(.56, shine));
     float interiorShade = gaussian((t-.77)/.15) * (.10 + .10 * max(-light, 0.0));
     c *= 1.0 - min(.40, u.tone.x * u.tone.w * interiorShade);
-    c = mix(c, protect(c, 1), readingMask(p, u.textRect));
-    c = mix(c, protect(c, u.options.y), readingMask(p, u.metaRect));
+    c = mix(c, protect(c, u.options.y >= 2.0 ? 1.0 : 0.0), readingMask(p, u.textRect));
+    c = mix(c, protect(c, fmod(u.options.y, 2.0)), readingMask(p, u.metaRect));
     float alpha = smoothstep(0.0, .85, inside);
     return float4(displayColor(clamp(c, 0.0, 1.0)) * alpha, alpha);
 }

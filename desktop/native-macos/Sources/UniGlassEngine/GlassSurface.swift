@@ -16,11 +16,12 @@ public struct GlassSurface: NSViewRepresentable {
     let dark: Bool
     let textRect: CGRect
     let metaRect: CGRect
+    let textLight: Bool
     let metaLight: Bool
 
     public init(renderer: GlassRenderer, frame: CGRect, viewport: CGSize, radius: CGFloat, role: GlassRole,
                 optics: GlassMaterial, quality: GlassQuality, dark: Bool, textRect: CGRect = .zero,
-                metaRect: CGRect = .zero, metaLight: Bool = true) {
+                metaRect: CGRect = .zero, textLight: Bool = true, metaLight: Bool = true) {
         self.renderer = renderer
         self.frame = frame
         self.viewport = viewport
@@ -31,6 +32,7 @@ public struct GlassSurface: NSViewRepresentable {
         self.dark = dark
         self.textRect = textRect
         self.metaRect = metaRect
+        self.textLight = textLight
         self.metaLight = metaLight
     }
 
@@ -63,7 +65,8 @@ fileprivate struct GlassUniforms: Equatable {
         optical = SIMD4(Float(surface.radius), Float(m.strength * scale.strength), Float(m.range),
                         Float(min(42, m.blur * scale.blur)))
         tone = SIMD4(Float(m.highlight), Float(m.saturation), Float(m.dispersion), Float(m.thickness))
-        options = SIMD4(surface.dark ? 1 : 0, (surface.dark || surface.metaLight) ? 1 : 0,
+        let inkFlags = (surface.textLight ? 2 : 0) + (surface.metaLight ? 1 : 0)
+        options = SIMD4(surface.dark ? 1 : 0, Float(inkFlags),
                         Float(min(0.95, m.tint * scale.tint)), surface.quality.kernel)
         if m.preset == .adaptive { options.z += 2 }
         options.w += surface.role.rawValue * 4
@@ -175,6 +178,7 @@ public final class GlassRenderer {
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private let texture: MTLTexture
+    private let wallpaperLuminance: [Float]
     private let pending = NSHashTable<GlassLayerView>.weakObjects()
     private var scheduled = false
     public private(set) var activeBatches = 0
@@ -188,6 +192,7 @@ public final class GlassRenderer {
         fileprivate let pixels: Data
         fileprivate let width: Int
         fileprivate let height: Int
+        fileprivate let luminance: [Float]
     }
 
     public init(resources: Resources) throws {
@@ -205,6 +210,7 @@ public final class GlassRenderer {
             }
         }
         texture = gpuTexture
+        wallpaperLuminance = resources.luminance
     }
 
     public nonisolated static func prepare(shader: URL, wallpaper: URL) throws -> Resources {
@@ -240,8 +246,39 @@ public final class GlassRenderer {
             return true
         }
         guard copied else { throw CocoaError(.fileReadCorruptFile) }
+        var thumbnail = [UInt8](repeating: 0, count: 64 * 64 * 4)
+        thumbnail.withUnsafeMutableBytes { raw in
+            guard let preview = CGContext(data: raw.baseAddress, width: 64, height: 64, bitsPerComponent: 8,
+                                          bytesPerRow: 64 * 4, space: color, bitmapInfo: bitmapInfo) else { return }
+            preview.interpolationQuality = .high
+            preview.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        func linear(_ byte: UInt8) -> Float {
+            let value = Float(byte) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = stride(from: 0, to: thumbnail.count, by: 4).map { index in
+            0.2126 * linear(thumbnail[index]) + 0.7152 * linear(thumbnail[index + 1]) + 0.0722 * linear(thumbnail[index + 2])
+        }
         return Resources(device: device, queue: queue, pipeline: pipeline, pixels: pixels,
-                         width: image.width, height: image.height)
+                         width: image.width, height: image.height, luminance: luminance)
+    }
+
+    public func prefersLightInk(at rect: CGRect, viewport: CGSize, dark: Bool) -> Bool {
+        if dark { return true }
+        guard viewport.width > 0, viewport.height > 0, !rect.isEmpty else { return false }
+        let extent = (max(viewport.width, viewport.height) + 56) * 1.02
+        let origin = CGPoint(x: (viewport.width - extent) / 2, y: (viewport.height - extent) / 2)
+        for row in 0..<5 {
+            let y = rect.minY + rect.height * CGFloat(row) / 4
+            let v = min(63, max(0, Int(((y - origin.y) / extent * 63).rounded())))
+            for column in 0..<9 {
+                let x = rect.minX + rect.width * CGFloat(column) / 8
+                let u = min(63, max(0, Int(((x - origin.x) / extent * 63).rounded())))
+                if wallpaperLuminance[v * 64 + u] <= 0.25 { return true }
+            }
+        }
+        return false
     }
 
     public func takeTimings() -> [Timing] {
