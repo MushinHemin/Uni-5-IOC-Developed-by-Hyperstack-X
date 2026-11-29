@@ -428,7 +428,7 @@ public final class ChatSession: ObservableObject {
     }
 
     public func recall(_ message: UniMessage) {
-        guard let user, user.id == message.userId, message.roomId == room?.id else { return }
+        guard let user, message.canRecall(by: user.id), message.roomId == room?.id else { return }
         emitAuthenticated("recall message", payload: message.id)
     }
 

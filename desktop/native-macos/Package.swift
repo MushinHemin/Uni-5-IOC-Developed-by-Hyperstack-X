@@ -34,6 +34,6 @@ let package = Package(
         .target(name: "UniNativeEditor"),
         .target(name: "UniMotionEngine"),
         .executableTarget(name: "UniNative", dependencies: ["UniNativeCore", "UniNativeEditor", "UniAudioCore", "UniCallNative", "UniGlassEngine", "UniMotionEngine", "UniCacheCore"]),
-        .testTarget(name: "UniNativeCoreTests", dependencies: ["UniNativeCore", "UniNativeEditor", "UniAudioCore", "UniCallNative", "LiveKitWebRTC", "UniMessageCore", "UniCacheCore"])
+        .testTarget(name: "UniNativeCoreTests", dependencies: ["UniNativeCore", "UniNativeEditor", "UniAudioCore", "UniCallNative", "LiveKitWebRTC", "UniMessageCore", "UniCacheCore", "UniMotionEngine"])
     ]
 )

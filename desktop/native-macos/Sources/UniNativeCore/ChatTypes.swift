@@ -53,6 +53,16 @@ public struct UniMessage: Decodable, Identifiable, Sendable {
         return body.isEmpty ? nil : body
     }
 
+    public func canRecall(by authorID: String, at now: Date = .now) -> Bool {
+        guard userId == authorID, recalled != true, type != "call", type != "recalled" else { return false }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fractional = formatter.date(from: timestamp)
+        formatter.formatOptions = [.withInternetDateTime]
+        guard let sent = fractional ?? formatter.date(from: timestamp) else { return false }
+        return now.timeIntervalSince(sent) <= 120
+    }
+
     public var text: String {
         if recalled == true || type == "recalled" { return "消息已撤回" }
         switch type {

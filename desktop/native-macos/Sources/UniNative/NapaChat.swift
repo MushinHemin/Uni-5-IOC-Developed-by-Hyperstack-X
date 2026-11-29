@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import SwiftUI
 import UniNativeCore
 import UniAudioCore
@@ -14,7 +13,7 @@ struct NapaChat: View {
     let requestedMessage: String?
     let callInUse: Bool
     @ObservedObject var voice: UniVoiceSession
-    @StateObject private var readAloud = NapaMessageSpeech()
+    @StateObject private var readAloud = UniMessageSpeech()
     let leave: (NapaPage) -> Void
     @NapaState private var draft = ""
     @NapaState private var lastVisible: String?
@@ -33,6 +32,7 @@ struct NapaChat: View {
     @NapaState private var selectingFile = false
     @NapaState private var showingStickers = false
     @NapaState private var attachmentNotice: String?
+    @NapaState private var messageMenu: NapaMessageMenu?
 
     var body: some View {
         let radius = style.corner(min(48, max(36, size.width * 0.0367)))
@@ -67,12 +67,15 @@ struct NapaChat: View {
             NapaFooter(inside: false).padding(.top, 3)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        .coordinateSpace(name: "NapaChatMenu")
+        .overlay(alignment: .topLeading) { messageMenuLayer }
         .onAppear {
             if let roomID = session.room?.id { draft = session.draft(in: roomID) }
         }
         .onDisappear {
             voice.reset()
             readAloud.stop()
+            messageMenu = nil
         }
         .onChange(of: session.room?.id) { _, roomID in
             draft = roomID.map(session.draft(in:)) ?? ""
@@ -82,6 +85,7 @@ struct NapaChat: View {
             viewingImage = nil
             voice.reset()
             readAloud.stop()
+            messageMenu = nil
             attachmentNotice = nil
         }
         .onChange(of: phase) { _, _ in markVisibleRead() }
@@ -425,7 +429,9 @@ struct NapaChat: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if message.recalled != true {
-                NapaReactions(message: message, react: { session.react($0, to: message) })
+                NapaReactions(message: message, react: { session.react($0, to: message) }) { point in
+                    showMessageMenu(.reaction, id: message.id, at: point)
+                }
             }
         }
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 11)
@@ -438,24 +444,80 @@ struct NapaChat: View {
         }
         .overlay(shape.strokeBorder(style.line.opacity(0.55), lineWidth: 1).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-        .contextMenu {
-            Button("回复并引用") { quoted = message }
-            if let text = message.readAloudText {
-                Button { readAloud.speak(text) } label: {
-                    Label("朗读", systemImage: "speaker.wave.2")
+        .overlay {
+            if message.recalled != true {
+                GeometryReader { geometry in
+                    let frame = geometry.frame(in: .named("NapaChatMenu"))
+                    NapaRightClickTarget { point in
+                        showMessageMenu(.message, id: message.id,
+                                        at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y))
+                    }
+                    .accessibilityHidden(true)
                 }
             }
-            Menu("消息操作") {
-                Button("复制文字") { copy(message.text) }
-                if mine && message.recalled != true {
-                    Button("撤回消息", role: .destructive) { session.recall(message) }
-                }
-                if message.recalled != true {
-                    Menu("添加 Reaction") {
-                        ForEach(ChatSession.reactions, id: \.self) { value in
-                            Button(value) { session.react(value, to: message) }
+        }
+    }
+
+    @ViewBuilder private var messageMenuLayer: some View {
+        if let menu = messageMenu,
+           let message = session.messages.first(where: { $0.id == menu.messageID }), message.recalled != true {
+            let recall = session.user.map { message.canRecall(by: $0.id) } ?? false
+            let width: CGFloat = menu.kind == .reaction ? 245 : 150
+            let rows = menu.kind == .message ? 2 + (message.readAloudText == nil ? 0 : 1) + (recall ? 1 : 0) : 2
+            let height: CGFloat = menu.kind == .reaction ? 50 : 12 + CGFloat(rows) * 34
+            let origin = menu.origin(in: size, size: CGSize(width: width, height: height))
+            ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { messageMenu = nil }
+                    .accessibilityHidden(true)
+                Group {
+                    if menu.kind == .reaction {
+                        HStack(spacing: 5) {
+                            ForEach(ChatSession.reactions, id: \.self) { value in
+                                NapaReactionChoice(reaction: value) {
+                                    messageMenu = nil
+                                    session.react(value, to: message)
+                                }
+                            }
                         }
+                        .padding(7)
+                    } else {
+                        messageMenuItems(menu, message: message, recall: recall)
+                            .padding(6)
                     }
+                }
+                .frame(width: width, height: height, alignment: .topLeading)
+                .napaGlass(.overlay, radius: menu.kind == .reaction ? 25 : NapaTokens.controlRadius)
+                .napaEntrance(.menu, start: menu.started, anchor: menu.kind == .reaction ? .center : .topLeading)
+                .offset(x: origin.x, y: origin.y)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(menu.kind == .reaction ? "选择 Reaction" : "消息菜单")
+            }
+            .frame(width: size.width, height: size.height)
+            .background { NapaMenuEscape { messageMenu = nil } }
+        }
+    }
+
+    private func showMessageMenu(_ kind: NapaMessageMenu.Kind, id: String, at point: CGPoint) {
+        messageMenu = NapaMessageMenu(kind: kind, messageID: id, source: point)
+    }
+
+    @ViewBuilder private func messageMenuItems(_ menu: NapaMessageMenu, message: UniMessage, recall: Bool) -> some View {
+        VStack(spacing: 0) {
+            if menu.kind == .message {
+                NapaMenuRow(title: "引用", icon: "quote.opening") { messageMenu = nil; quoted = message }
+                if let text = message.readAloudText {
+                    NapaMenuRow(title: "朗读", icon: "speaker.wave.2") { messageMenu = nil; readAloud.speak(text) }
+                }
+                if recall {
+                    NapaMenuRow(title: "撤回", icon: "arrow.uturn.backward") { messageMenu = nil; session.recall(message) }
+                }
+                NapaMenuRow(title: "消息操作", icon: "ellipsis") {
+                    showMessageMenu(.operations, id: message.id, at: menu.source)
+                }
+            } else {
+                NapaMenuRow(title: "复制文字", icon: "doc.on.doc") { messageMenu = nil; copy(message.text) }
+                NapaMenuRow(title: "添加 Reaction", icon: "face.smiling") {
+                    showMessageMenu(.reaction, id: message.id, at: menu.source)
                 }
             }
         }
@@ -682,8 +744,10 @@ struct NapaChat: View {
 
     private func quoteHeader(for message: UniMessage) -> String {
         let name = (message.displayName ?? message.username).replacingOccurrences(of: ":", with: "：")
-        let excerpt = message.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return "\(name): \(excerpt.prefix(80))"
+        let body = message.imageContent != nil ? "[图片]" : message.voiceContent != nil ? "[语音]" : message.text
+        let excerpt = body.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let preview = excerpt.count > 80 ? String(excerpt.prefix(79)) + "…" : excerpt
+        return "\(name): \(preview)"
     }
 
     private func quotedParts(_ text: String) -> (quote: String, body: String)? {
@@ -697,28 +761,6 @@ struct NapaChat: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-    }
-}
-
-@MainActor
-private final class NapaMessageSpeech: ObservableObject {
-    private var synthesizer: AVSpeechSynthesizer?
-    private var availableAt = ContinuousClock.now
-
-    func speak(_ text: String) {
-        let now = ContinuousClock.now
-        guard now >= availableAt else { return }
-        availableAt = now + .milliseconds(2_200)
-        let output = synthesizer ?? AVSpeechSynthesizer()
-        synthesizer = output
-        output.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
-        output.speak(utterance)
-    }
-
-    func stop() {
-        synthesizer?.stopSpeaking(at: .immediate)
     }
 }
 
@@ -777,7 +819,7 @@ private struct NapaReactions: View {
     @Environment(\.napa) private var style
     let message: UniMessage
     let react: (String) -> Void
-    @NapaState private var open = false
+    let open: (CGPoint) -> Void
 
     var body: some View {
         HStack(spacing: 5) {
@@ -787,21 +829,19 @@ private struct NapaReactions: View {
                     .padding(.horizontal, 7).frame(height: 26)
                     .background(style.blue.opacity(item.mine ? 0.27 : 0.12), in: Capsule())
             }
-            Button { open.toggle() } label: {
-                Text("+").font(.system(size: 17)).foregroundStyle(style.secondary.opacity(0.65))
-                    .frame(width: 30, height: 27)
-                    .background(.white.opacity(0.10), in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.43), lineWidth: 1))
-            }
-            .buttonStyle(.plain).accessibilityLabel("添加 Reaction")
-            .popover(isPresented: $open, arrowEdge: .bottom) {
-                HStack {
-                    ForEach(ChatSession.reactions, id: \.self) { item in
-                        Button(item) { react(item); open = false }.font(.system(size: 22)).buttonStyle(.plain)
-                    }
+            GeometryReader { geometry in
+                Button {
+                    let frame = geometry.frame(in: .named("NapaChatMenu"))
+                    open(CGPoint(x: frame.midX, y: frame.midY))
+                } label: {
+                    Text("＋").font(.system(size: 17)).foregroundStyle(style.secondary.opacity(0.65))
+                        .frame(width: 30, height: 27)
+                        .background(.white.opacity(0.10), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.43), lineWidth: 1))
                 }
-                .padding(10)
+                .buttonStyle(.plain).accessibilityLabel("添加 Reaction")
             }
+            .frame(width: 30, height: 27)
         }
     }
 }

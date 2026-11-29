@@ -201,6 +201,11 @@ struct UniNativeCoreTests {
             beta.messages.last?.reactions?.first?.mine == true &&
                 alpha.messages.last?.reactions?.first?.count == 1
         }
+        alpha.recall(try #require(alpha.messages.last))
+        try await eventually("author recall reaches both clients") {
+            alpha.messages.last?.recalled == true && beta.messages.last?.recalled == true &&
+                beta.messages.last?.id == messageID
+        }
         let base64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP438DwHwAGgAJ/EEwb4QAAAABJRU5ErkJggg=="
         let photo = try #require(Data(base64Encoded: base64))
         var imageConfirmed = false
