@@ -9,3 +9,5 @@ python3 desktop/native-macos/docs/convergence/generate.py <output-directory>
 此命令从基线及验收记录生成四张实时矩阵、剩余任务及可直接打开的独立 HTML 仪表盘。仪表盘仅供开发报告使用。
 
 每个编号单独判断通过。跨维度相同产品点通过 `related` 记录，关联编号不会自动加分。基线排除条目保留原状态。
+
+原审计遗漏的项目追加到 `supplemental.json`。它们使用新编号且单列，不占用原始分母与净增长。0.7.0 的第一批实测范围与截图对应编号在阶段交付报告中。

@@ -29,9 +29,10 @@ def load_rows(path):
         return list(csv.DictReader(stream))
 
 
-def save_rows(path, rows):
+def save_rows(path, rows, empty_fields=None):
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        fields = list(dict.fromkeys(key for row in rows for key in row)) or empty_fields
+        writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
 
@@ -86,11 +87,17 @@ def main():
     priorities = {entry["ID"]: entry["优先级"] for entry in backlog}
     original = {scope: load_rows(baseline / matrix_name(scope)) for scope in SCOPES}
     ids = {row["ID"] for rows in original.values() for row in rows}
+    if len(ids) != sum(map(len, original.values())):
+        raise SystemExit("冻结审计的编号出现重复")
+    supplemental = json.loads((SOURCE / "supplemental.json").read_text())
+    extra_ids = {row["ID"] for row in supplemental}
+    if ids & extra_ids or len(extra_ids) != len(supplemental):
+        raise SystemExit("追加记录与既有编号冲突")
     if unknown := updates.keys() - ids:
         raise SystemExit(f"验收中出现未知编号：{sorted(unknown)}")
     for identifier, change in updates.items():
         related = set(change.get("related", "").split())
-        if related - ids or identifier in related:
+        if related - (ids | extra_ids) or identifier in related:
             raise SystemExit(f"{identifier} 关联编号无效")
     args.destination.mkdir(parents=True, exist_ok=True)
     current = {}
@@ -106,15 +113,17 @@ def main():
         if row["分母"] == "是" and row["状态"] != COMPLETE
     ]
     pending.sort(key=lambda row: (row["优先级"] or "P9", row["ID"]))
-    save_rows(args.destination / "Uni-Native-实时剩余任务.csv", pending)
-    payload = json.dumps({"scopes": current, "statuses": STATUSES, "complete": COMPLETE}, ensure_ascii=False)
+    save_rows(args.destination / "Uni-Native-实时剩余任务.csv", pending, ["矩阵", *current["功能"][0]])
+    save_rows(args.destination / "Uni-Native-追加审计项.csv", supplemental, ["ID", "功能域", "目标单位", "状态"])
+    payload = json.dumps({"scopes": current, "supplemental": supplemental,
+                          "statuses": STATUSES, "complete": COMPLETE}, ensure_ascii=False)
     # Prevent values such as HTML source snippets from terminating the embedded JSON script.
     template = (SOURCE / "dashboard.html").read_text()
     if template.count("__EMBED_AUDIT_DATA__") != 1:
         raise SystemExit("仪表盘数据占位符必须恰好出现一次")
     rendered = template.replace("__EMBED_AUDIT_DATA__", payload.replace("<", "\\u003c"))
     (args.destination / "Uni-Native-Convergence-仪表盘.html").write_text(rendered)
-    print(f"{len(ids)} 个原始条目 · {len(pending)} 条待完成或待验")
+    print(f"{len(ids)} 个原始条目 · {len(pending)} 条待完成或待验 · {len(supplemental)} 条追加")
 
 
 if __name__ == "__main__":

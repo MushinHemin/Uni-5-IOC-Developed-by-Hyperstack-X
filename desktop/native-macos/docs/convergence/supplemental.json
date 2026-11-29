@@ -1,0 +1,17 @@
+[
+  {
+    "ID": "U126",
+    "功能域": "聊天",
+    "目标单位": "正在输入提示条",
+    "状态": "部分实现",
+    "分母": "追加",
+    "优先级": "P2",
+    "Web 路径、行号与符号": "public/index.html:1191 · .typing；public/index.html:4958 · #typing",
+    "当前 Native 源码": "desktop/native-macos/Sources/UniNative/NapaChat.swift:49",
+    "发现原因": "原 UI 矩阵没有独立条目。补录，不加入冻结的 122 项。",
+    "关联审计 ID": "F042 I040",
+    "实际运行证据": "G070-01 0.7.0 窗口与同一隔离 Express 上的真实 WebKit 群聊双向显示。双方停止后提示消失。",
+    "截图或动画证据": "G070-01 web-native-typing.png / native-web-typing.png",
+    "产品 Git 提交": "e20b5937d76839e652ff05da4bf2573ddf0a4426"
+  }
+]

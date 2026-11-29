@@ -1,1 +1,189 @@
-{}
+{
+  "F042": {
+    "status": "完整实现且实际验证",
+    "web_behavior": "编辑文本时发 typing，清空、发送及 1.8 秒空闲时发送 false。接收显示房间成员名单。",
+    "native": "desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:740、1021 · updateTyping / receiveChatEvent；desktop/native-macos/Sources/UniNative/NapaChat.swift:49",
+    "change": "使用现有 Socket.IO 合约，过滤非当前房间、清理生命周期、保留到达顺序，原生显示 Web 同文案。",
+    "tests": "N070-01 testTypingFollowsCurrentRoomAndComposerLifecycle · 群聊、私聊、清空、空闲、发送、切房、离开。",
+    "runtime": "G070-01 0.7.0 窗口与同一隔离 Express 上的真实 WebKit 群聊双向显示。双方停止后提示消失。",
+    "visual": "G070-01 web-native-typing.png / native-web-typing.png",
+    "commit": "e20b5937d76839e652ff05da4bf2573ddf0a4426",
+    "related": "I040 U126"
+  },
+  "I040": {
+    "status": "完整实现且实际验证",
+    "web_behavior": "编辑文本时发 typing，清空、发送及 1.8 秒空闲时发送 false。接收显示房间成员名单。",
+    "native": "desktop/native-macos/Sources/UniNativeCore/ChatSession.swift:740、1021 · updateTyping / receiveChatEvent；desktop/native-macos/Sources/UniNative/NapaChat.swift:49",
+    "change": "使用现有 Socket.IO 合约，过滤非当前房间、清理生命周期、保留到达顺序，原生显示 Web 同文案。",
+    "tests": "N070-01 testTypingFollowsCurrentRoomAndComposerLifecycle · 群聊、私聊、清空、空闲、发送、切房、离开。",
+    "runtime": "G070-01 0.7.0 窗口与同一隔离 Express 上的真实 WebKit 群聊双向显示。双方停止后提示消失。",
+    "visual": "G070-01 web-native-typing.png / native-web-typing.png",
+    "commit": "e20b5937d76839e652ff05da4bf2573ddf0a4426",
+    "related": "F042 U126"
+  },
+  "F142": {
+    "web_behavior": "仅普通有效文字消息有朗读入口。朗读引用正文，中文合成，2.2 秒点击限流。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaChat.swift:443、708；desktop/native-macos/Sources/UniNativeCore/ChatTypes.swift:48",
+    "change": "macOS 右键提供朗读，按 Web 引用语法跳过头部，使用 AVSpeechSynthesizer；切换会话时停止本条朗读。",
+    "tests": "N070-02 testReadAloudUsesOnlyTextBody · 普通、引用、撤回和非文字消息过滤。",
+    "runtime": "G070-02 原生右键实际出现朗读，点击后菜单消失；未独立验证实际扬声器输出和节流全流程。",
+    "visual": "G070-02 web-read-aloud.png 及 Native 菜单实测摘要",
+    "commit": "e20b5937d76839e652ff05da4bf2573ddf0a4426",
+    "status": "已实现但未实际验证",
+    "related": "U121 I108"
+  },
+  "U121": {
+    "web_behavior": "仅普通有效文字消息有朗读入口。朗读引用正文，中文合成，2.2 秒点击限流。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaChat.swift:443、708；desktop/native-macos/Sources/UniNativeCore/ChatTypes.swift:48",
+    "change": "macOS 右键提供朗读，按 Web 引用语法跳过头部，使用 AVSpeechSynthesizer；切换会话时停止本条朗读。 系统菜单的图标与玻璃背景仍需视觉收敛。",
+    "tests": "N070-02 testReadAloudUsesOnlyTextBody · 普通、引用、撤回和非文字消息过滤。",
+    "runtime": "G070-02 原生右键实际出现朗读，点击后菜单消失；未独立验证实际扬声器输出和节流全流程。",
+    "visual": "G070-02 web-read-aloud.png 及 Native 菜单实测摘要",
+    "commit": "e20b5937d76839e652ff05da4bf2573ddf0a4426",
+    "status": "部分实现",
+    "related": "F142 I108"
+  },
+  "I108": {
+    "web_behavior": "仅普通有效文字消息有朗读入口。朗读引用正文，中文合成，2.2 秒点击限流。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaChat.swift:443、708；desktop/native-macos/Sources/UniNativeCore/ChatTypes.swift:48",
+    "change": "macOS 右键提供朗读，按 Web 引用语法跳过头部，使用 AVSpeechSynthesizer；切换会话时停止本条朗读。",
+    "tests": "N070-02 testReadAloudUsesOnlyTextBody · 普通、引用、撤回和非文字消息过滤。",
+    "runtime": "G070-02 原生右键实际出现朗读，点击后菜单消失；未独立验证实际扬声器输出和节流全流程。",
+    "visual": "G070-02 web-read-aloud.png 及 Native 菜单实测摘要",
+    "commit": "e20b5937d76839e652ff05da4bf2573ddf0a4426",
+    "status": "部分实现",
+    "related": "F142 U121"
+  },
+  "F143": {
+    "web_behavior": "左对齐当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:385；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用左对齐，保留选区。HTML 导出遵守现有 Web 净化规则。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "U122 I109"
+  },
+  "U122": {
+    "web_behavior": "左对齐当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:385；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用左对齐，保留选区。HTML 导出遵守现有 Web 净化规则。 控件尺寸、字形和工具栏布局仍有差异。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "部分实现",
+    "related": "F143 I109"
+  },
+  "I109": {
+    "web_behavior": "左对齐当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:385；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用左对齐，保留选区。HTML 导出遵守现有 Web 净化规则。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "F143 U122"
+  },
+  "F144": {
+    "web_behavior": "居中当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:386；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用居中，保留选区。HTML 导出遵守现有 Web 净化规则。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "U123 I110"
+  },
+  "U123": {
+    "web_behavior": "居中当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:386；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用居中，保留选区。HTML 导出遵守现有 Web 净化规则。 控件尺寸、字形和工具栏布局仍有差异。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "部分实现",
+    "related": "F144 I110"
+  },
+  "I110": {
+    "web_behavior": "居中当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:386；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用居中，保留选区。HTML 导出遵守现有 Web 净化规则。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "F144 U123"
+  },
+  "F145": {
+    "web_behavior": "右对齐当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:387；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用右对齐，保留选区。HTML 导出遵守现有 Web 净化规则。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "U124 I111"
+  },
+  "U124": {
+    "web_behavior": "右对齐当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:387；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用右对齐，保留选区。HTML 导出遵守现有 Web 净化规则。 控件尺寸、字形和工具栏布局仍有差异。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "部分实现",
+    "related": "F145 I111"
+  },
+  "I111": {
+    "web_behavior": "右对齐当前段落，客户端与 Express 序列化去掉排版样式。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:387；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:47",
+    "change": "通过原生段落属性应用右对齐，保留选区。HTML 导出遵守现有 Web 净化规则。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "F145 U124"
+  },
+  "F146": {
+    "web_behavior": "清除选区内联样式，保留锚链接和段落结构。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:391；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:60",
+    "change": "TextKit 2 修改选区格式，保留正文、链接、块语义和媒体。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "U125 I112"
+  },
+  "U125": {
+    "web_behavior": "清除选区内联样式，保留锚链接和段落结构。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:391；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:60",
+    "change": "TextKit 2 修改选区格式，保留正文、链接、块语义和媒体。 控件尺寸、字形和工具栏布局仍有差异。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "部分实现",
+    "related": "F146 I112"
+  },
+  "I112": {
+    "web_behavior": "清除选区内联样式，保留锚链接和段落结构。",
+    "native": "desktop/native-macos/Sources/UniNative/NapaCommunity.swift:391；desktop/native-macos/Sources/UniNativeEditor/EditorView.swift:60",
+    "change": "TextKit 2 修改选区格式，保留正文、链接、块语义和媒体。",
+    "tests": "N070-03 testEditorAlignmentAndInlineClearPreserveWebMarkupContract · 左中右、选区、邻段、链接与净化兼容。",
+    "runtime": "G070-03 Web 实测命令及 Native Release 工具栏操作；G070-04 Native 发布样本后由 Web 页面读取。",
+    "visual": "G070-03 编辑器居中及清除格式截图对照。其他排版状态以命令实测和 TextKit 2 回归确认。",
+    "commit": "ba7553707c00bffc55202a70feb019815a85ba15",
+    "status": "完整实现且实际验证",
+    "related": "F146 U125"
+  }
+}

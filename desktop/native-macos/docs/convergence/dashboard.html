@@ -20,6 +20,7 @@ fieldset{display:flex;margin:8px 0 15px;gap:10px;flex-wrap:wrap}label{display:fl
 <main>
 <h1>Uni Native · Convergence</h1>
 <p>0.7.0 收敛台账。每项独立验收，历史分母固定。点击条目可查看源码、证据和对应提交。</p>
+<p id="changes"></p>
 <section class="cards" id="stats" aria-label="四套矩阵统计"></section>
 <h2>按领域查看</h2>
 <fieldset><legend>筛选工作项</legend>
@@ -35,13 +36,16 @@ fieldset{display:flex;margin:8px 0 15px;gap:10px;flex-wrap:wrap}label{display:fl
 </main>
 <script id="audit" type="application/json">__EMBED_AUDIT_DATA__</script>
 <script>
-const {scopes,statuses,complete} = JSON.parse(document.getElementById('audit').textContent);
+const {scopes,supplemental,statuses,complete} = JSON.parse(document.getElementById('audit').textContent);
 const rows = Object.entries(scopes).flatMap(([scope,items]) => items.map(item => ({...item,scope})));
+rows.push(...supplemental.map(item => ({...item,scope:'追加审计'})));
 const element = id => document.getElementById(id);
 const node = (tag,text) => Object.assign(document.createElement(tag), {textContent:text});
 const eligible = row => row['分母'] === '是';
 const done = row => row['状态'] === complete;
 const percentage = (value,total) => (total ? value*100/total : 0).toFixed(2)+'%';
+const commits = [...new Set(rows.map(row => row['产品 Git 提交']).filter(Boolean))];
+element('changes').textContent = '产品检查点 '+commits.join('、')+' · 追加审计 '+supplemental.length+' 项（单列）';
 for (const [scope,items] of Object.entries(scopes)) {
   const included = items.filter(eligible);
   const passed = included.filter(done).length;
@@ -78,7 +82,8 @@ function render() {
   const filtered = rows.filter(row => ['scope','domain','state','priority'].every(id => !element(id).value || row[column(id)] === element(id).value))
                        .filter(row => !query || Object.values(row).some(value => String(value).toLowerCase().includes(query)));
   const pending = filtered.filter(row => eligible(row) && !done(row));
-  element('count').textContent = filtered.length+' 条匹配 · '+pending.length+' 条待完成或待验';
+  const extras = filtered.filter(row => row.scope==='追加审计' && !done(row)).length;
+  element('count').textContent = filtered.length+' 条匹配 · '+pending.length+' 条原始范围待完成或待验 · '+extras+' 条追加待验';
   const domains = new Map();
   for (const row of pending) domains.set(row['功能域'],(domains.get(row['功能域'])||0)+1);
   element('domains').replaceChildren(...Array.from(domains, ([domain,count]) => {
