@@ -380,7 +380,10 @@ struct NapaWindow: View {
                 NapaLogin(account: $account, password: $password, nickname: $nickname, registration: $registration,
                           isBusy: session.isSigningIn, notice: status ?? session.signInNotice,
                           serverMode: serverMode, serverAddress: resolvedServer, selectServer: selectServer,
-                          session: session, onSubmit: submit, actions: actions)
+                          session: session, onSubmit: submit, onModeChange: {
+                              status = nil
+                              session.clearSignInNotice()
+                          }, actions: actions)
             case .home:
                 NapaHome(session: session, actions: actions, size: stage)
             case .lobby:

@@ -15,18 +15,28 @@ struct NapaLogin: View {
     let selectServer: (NapaServerMode) -> Void
     @ObservedObject var session: ChatSession
     let onSubmit: () -> Void
+    let onModeChange: () -> Void
     let actions: NapaActions
 
     private enum Field: Hashable { case account, password, nickname }
     @FocusState private var focus: Field?
+    @NapaState private var switchStart = Date()
+    @NapaState private var fieldNotice: String?
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            panel
-            ScrollView { panel.padding(.vertical, 20) }.scrollIndicators(.hidden)
+            loginContent
+            ScrollView { loginContent.padding(.vertical, 20) }.scrollIndicators(.hidden)
         }
         .padding(.horizontal, 20)
-        .onAppear { focus = .account }
+    }
+
+    private var loginContent: some View {
+        VStack(spacing: 13) {
+            panel
+            connectionControls
+        }
+        .frame(maxWidth: NapaTokens.Auth.width)
     }
 
     private var panel: some View {
@@ -34,93 +44,131 @@ struct NapaLogin: View {
             HStack(spacing: 8) {
                 Spacer()
                 NapaIconButton(icon: style.dark ? "sun" : "moon", title: "切换外观", action: actions.appearance)
-                NapaIconButton(icon: "settings", title: "账户与设置", showTitle: true) { actions.show(.settings) }
+                NapaIconButton(icon: "settings", title: "账户与设置") { actions.show(.settings) }
                 NapaIconButton(icon: "switch", title: "切换用户", showTitle: true, action: actions.switchAccount)
             }
-            .padding(.bottom, 14)
-            Text(style.classic ? "加入 Beluga Chat" : "进入 Uni 5.6 Napa Valley").font(.system(size: 22, weight: .bold))
-                .frame(height: 30, alignment: .leading)
+            .padding(.bottom, NapaTokens.groupGap)
+            Text(style.classic ? "加入 Beluga Chat" : "进入 Uni 5.6 Napa Valley")
+                .font(.system(size: NapaTokens.Auth.titleSize, weight: .bold))
+                .padding(.bottom, NapaTokens.Auth.titleGap)
             Text(style.classic ? "登录后头像、昵称和消息撤回都会绑定到你的账号。" : "一个账号，连接频道与私聊。")
-                .font(.system(size: 16)).foregroundStyle(style.secondary)
-                .padding(.top, 8)
-                .frame(height: 50, alignment: .topLeading)
-            HStack(spacing: 8) {
+                .font(.system(size: NapaTokens.fieldSize)).foregroundStyle(style.secondary)
+                .frame(minHeight: NapaTokens.Auth.descriptionHeight, alignment: .topLeading)
+                .padding(.bottom, NapaTokens.Auth.descriptionGap)
+            HStack(spacing: NapaTokens.controlGap) {
                 tab("登录", register: false)
                 tab("注册", register: true)
             }
-            .padding(.bottom, 14)
-            VStack(spacing: 10) {
+            .padding(.bottom, NapaTokens.groupGap)
+            form
+            Text(fieldNotice ?? notice ?? "")
+                .font(.system(size: NapaTokens.mutedSize)).foregroundStyle(style.danger)
+                .frame(maxWidth: .infinity, minHeight: NapaTokens.Auth.errorHeight, alignment: .topLeading)
+                .padding(.top, NapaTokens.Auth.formGap)
+                .accessibilityHidden(fieldNotice == nil && notice == nil)
+            NapaRule().padding(.top, NapaTokens.Auth.footerGap)
+            NapaFooter(inside: false).padding(.top, 2)
+        }
+        .padding(.horizontal, NapaTokens.panelPadding)
+        .padding(.top, NapaTokens.panelPadding)
+        .padding(.bottom, 14)
+        .frame(maxWidth: NapaTokens.Auth.width)
+        .napaGlass(.login, radius: NapaTokens.dialogRadius(viewport: viewport.width))
+    }
+
+    @Environment(\.napaSize) private var viewport
+
+    private var form: some View {
+        VStack(spacing: NapaTokens.Auth.formGap) {
                 TextField("", text: $account, prompt: prompt("账号：英文/数字/下划线"))
                     .focused($focus, equals: .account)
                     .accessibilityLabel("账号")
-                    .onSubmit { focus = .password }
                     .modifier(LoginField(active: focus == .account))
                 SecureField("", text: $password, prompt: prompt("密码至少 6 位"))
                     .focused($focus, equals: .password)
                     .accessibilityLabel("密码")
-                    .onSubmit { registration ? (focus = .nickname) : onSubmit() }
                     .modifier(LoginField(active: focus == .password))
                 if registration {
                     TextField("", text: $nickname, prompt: prompt("昵称（注册时填写）"))
                         .focused($focus, equals: .nickname)
                         .accessibilityLabel("昵称")
-                        .onSubmit(onSubmit)
                         .modifier(LoginField(active: focus == .nickname))
-                        .transition(.opacity.combined(with: .offset(y: -5)))
                 }
-                Button(action: onSubmit) {
-                    if isBusy {
-                        ProgressView().controlSize(.small).frame(maxWidth: .infinity)
-                    } else {
-                        Text(registration ? "注册并登录" : "登录").frame(maxWidth: .infinity)
-                    }
+                Button(action: submit) {
+                    Text(isBusy ? "正在连接…" : registration ? "注册并进入" : "登录").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(NapaButtonStyle(fill: .primary, height: 42, radius: 21))
-                .accessibilityLabel(registration ? "注册并登录" : "登录")
-            }
-            .disabled(isBusy)
+                .buttonStyle(NapaButtonStyle(fill: .primary, height: NapaTokens.controlHeight, radius: NapaTokens.controlHeight / 2))
+        }
+        .disabled(isBusy)
+        .onSubmit(submit)
+        .napaEntrance(.authForm, start: switchStart)
+    }
+
+    private var connectionControls: some View {
+        VStack(spacing: 3) {
             NapaServerSwitch(mode: serverMode, address: serverAddress, select: selectServer)
                 .disabled(isBusy)
-                .padding(.top, 12)
-            if let notice {
-                Text(notice).font(.system(size: 13)).foregroundStyle(style.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 11)
-            }
             HStack {
                 AuroraConnectionIndicator(session: session) { actions.show(.network) }
                 Spacer()
                 Button("网络诊断") { actions.show(.network) }.buttonStyle(.link).font(.system(size: 12))
             }
-            .padding(.top, 12)
-            NapaRule().padding(.top, 12).padding(.bottom, 2)
-            NapaFooter(inside: false)
         }
-        .padding(.horizontal, 25)
-        .padding(.top, 25)
-        .padding(.bottom, 15)
-        .frame(width: 420)
-        .napaGlass(.login, radius: 35.4)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .napaGlass(.compact, radius: NapaTokens.controlRadius)
     }
 
     private func prompt(_ text: String) -> Text { Text(text).foregroundColor(style.placeholder) }
 
+    private func submit() {
+        guard !isBusy else { return }
+        fieldNotice = nil
+        guard !account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            fieldNotice = "请输入账号。"
+            focus = .account
+            return
+        }
+        guard password.utf16.count >= 6 else {
+            fieldNotice = "密码至少需要 6 位。"
+            focus = .password
+            return
+        }
+        guard !registration || !nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            fieldNotice = "请输入昵称。"
+            focus = .nickname
+            return
+        }
+        onSubmit()
+    }
+
     private func tab(_ label: String, register: Bool) -> some View {
         Button {
-            withAnimation(style.fast) {
-                registration = register
-                focus = .account
-            }
+            registration = register
+            if !register && focus == .nickname { focus = nil }
+            fieldNotice = nil
+            onModeChange()
+            switchStart = Date()
         } label: { Text(label).frame(maxWidth: .infinity) }
-        .buttonStyle(NapaButtonStyle(fill: register == registration ? .selected : .regular, height: 38, radius: 20))
+        .buttonStyle(NapaButtonStyle(fill: register == registration ? .selected : .regular,
+                                   height: NapaTokens.Auth.tabHeight, radius: NapaTokens.Auth.tabHeight / 2))
+        .disabled(isBusy)
         .accessibilityAddTraits(register == registration ? .isSelected : [])
     }
 }
 
 private struct LoginField: ViewModifier {
+    @Environment(\.napa) private var style
     let active: Bool
     func body(content: Content) -> some View {
-        content.textFieldStyle(.plain).font(.system(size: 16))
-            .padding(.horizontal, 13).frame(height: 42).napaField(radius: 24, focused: active)
+        let shape = Capsule()
+        content.textFieldStyle(.plain).font(.system(size: NapaTokens.fieldSize))
+            .padding(.horizontal, NapaTokens.Auth.fieldPadding).frame(height: NapaTokens.controlHeight)
+            .background(style.reduceTransparency ? style.opaque : active ? NapaTokens.authFieldFocus(dark: style.dark) :
+                        NapaTokens.authField(dark: style.dark), in: shape)
+            .overlay(shape.strokeBorder(active ? style.blue : style.line, lineWidth: NapaTokens.focusStroke).allowsHitTesting(false))
+            .overlay(shape.strokeBorder(active ? style.blue.opacity(0.22) : .clear, lineWidth: NapaTokens.focusHalo)
+                .padding(-NapaTokens.focusHalo).allowsHitTesting(false))
+            .animation(style.motion.webControl, value: active)
     }
 }
 

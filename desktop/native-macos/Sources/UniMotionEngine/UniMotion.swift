@@ -18,6 +18,35 @@ public struct UniMotion: Equatable, Sendable {
     public var press: Animation? { reduced ? nil : .timingCurve(0.2, 0.78, 0.2, 1, duration: 0.14 / speed) }
     public var material: Animation? { reduced ? nil : .timingCurve(0.2, 0.78, 0.2, 1, duration: 0.38 / speed) }
     public var spring: Animation? { reduced ? nil : .spring(response: 0.42 / speed, dampingFraction: 0.96 - elasticity * 0.36) }
+    public var webControl: Animation? { reduced ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.16 / speed) }
+    public var webLift: Animation? { reduced ? nil : .timingCurve(0.2, 1.08, 0.32, 1, duration: 0.42 / speed) }
+
+    public enum WebEntrance {
+        case authForm, homeCard, menu
+
+        public var duration: Double {
+            switch self { case .authForm: 0.24; case .homeCard: 0.42; case .menu: 0.16 }
+        }
+
+        public func sample(elapsed: Double) -> Sample {
+            let progress = min(1, max(0, elapsed / duration))
+            let curve: UnitCurve = self == .menu
+                ? .bezier(startControlPoint: .init(x: 0.34, y: 1.56), endControlPoint: .init(x: 0.64, y: 1))
+                : .bezier(startControlPoint: .init(x: 0.22, y: 1), endControlPoint: .init(x: 0.36, y: 1))
+            let remaining = 1 - curve.value(at: progress)
+            switch self {
+            case .authForm: return Sample(opacity: 1 - 0.25 * remaining, y: 6 * remaining, scale: 1 - 0.01 * remaining)
+            case .homeCard: return Sample(opacity: 1 - remaining, y: 18 * remaining, scale: 1 - 0.025 * remaining)
+            case .menu: return Sample(opacity: min(1, 1 - remaining), y: 4 * remaining, scale: 1 - 0.06 * remaining)
+            }
+        }
+
+        public struct Sample {
+            public let opacity: Double
+            public let y: Double
+            public let scale: Double
+        }
+    }
 
     public var mediaZoom: Animation? {
         reduced ? nil : .interactiveSpring(response: 0.28 / speed, dampingFraction: 0.96 - elasticity * 0.26,

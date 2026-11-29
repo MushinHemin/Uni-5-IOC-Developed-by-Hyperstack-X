@@ -173,6 +173,10 @@ public final class ChatSession: ObservableObject {
         authenticate(address: address, account: account, password: password, remember: remember, nickname: nil)
     }
 
+    public func clearSignInNotice() {
+        signInNotice = nil
+    }
+
     public func register(address: String, account: String, password: String, nickname: String, remember: Bool) {
         let name = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name.utf16.count <= 20 else {
