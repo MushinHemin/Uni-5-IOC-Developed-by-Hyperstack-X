@@ -48,6 +48,39 @@ struct Batch02Tests {
         #expect(try !message("text", recalled: true).canRecall(by: "author", at: sent))
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_STUDIO_SPEECH"] == "1"))
+    @MainActor
+    func systemSpeechFinishesAndCancels() async throws {
+        let playback = UniMessageSpeech()
+        defer { playback.stop() }
+
+        for text in ["本机合成测试。", "Speech playback.", "网页和 Native 互通。"] {
+            playback.speak(text)
+            #expect(playback.phase == .scheduled)
+            try await waitForSpeech(playback, .playing)
+            playback.speak("重复请求不会打断正在播放的内容。")
+            #expect(playback.phase == .playing)
+            try await waitForSpeech(playback, .idle)
+            try await Task.sleep(for: .milliseconds(2_200))
+        }
+
+        playback.speak(String(repeating: "长消息 Long message。", count: 100))
+        try await waitForSpeech(playback, .playing)
+        playback.stop()
+        #expect(playback.phase == .idle)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(playback.phase == .idle)
+    }
+
+    @MainActor
+    private func waitForSpeech(_ playback: UniMessageSpeech, _ phase: UniMessageSpeech.Phase) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while playback.phase != phase && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        try #require(playback.phase == phase)
+    }
+
     @Test
     func speechCooldownRejectsRepeatUntilWebIntervalExpires() {
         let now = ContinuousClock.now

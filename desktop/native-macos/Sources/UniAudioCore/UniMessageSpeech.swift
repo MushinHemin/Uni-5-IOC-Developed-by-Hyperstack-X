@@ -16,6 +16,12 @@ struct MessageSpeechCooldown {
 public final class UniMessageSpeech: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private nonisolated static let logger = Logger(subsystem: "com.hyperstackx.uni.native", category: "MessageSpeech")
     private var synthesizer: AVSpeechSynthesizer?
+    private var activeUtterance: ObjectIdentifier?
+    private(set) var phase: Phase = .idle
+
+    enum Phase {
+        case idle, scheduled, playing
+    }
     private var cooldown = MessageSpeechCooldown()
 
     public func speak(_ text: String) {
@@ -24,20 +30,57 @@ public final class UniMessageSpeech: NSObject, ObservableObject, AVSpeechSynthes
             Self.logger.debug("Manual speech request suppressed by cooldown")
             return
         }
-        let output = synthesizer ?? AVSpeechSynthesizer()
-        synthesizer = output
-        output.delegate = self
-        output.stopSpeaking(at: .immediate)
+        stop()
+        let output = AVSpeechSynthesizer()
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+        synthesizer = output
+        activeUtterance = ObjectIdentifier(utterance)
+        phase = .scheduled
+        output.delegate = self
         output.speak(utterance)
     }
 
     public func stop() {
-        synthesizer?.stopSpeaking(at: .immediate)
+        let output = synthesizer
+        releaseOutput()
+        output?.stopSpeaking(at: .immediate)
+    }
+
+    private func releaseOutput() {
+        synthesizer?.delegate = nil
+        synthesizer = nil
+        activeUtterance = nil
+        phase = .idle
+    }
+
+    private func receive(_ update: Phase, output: ObjectIdentifier, utterance: ObjectIdentifier) {
+        guard synthesizer.map(ObjectIdentifier.init) == output, activeUtterance == utterance else { return }
+        if update == .idle {
+            releaseOutput()
+        } else {
+            phase = update
+            Self.logger.info("Native system speech playback started")
+        }
+    }
+
+    private nonisolated func deliver(_ update: Phase, from output: AVSpeechSynthesizer, utterance: AVSpeechUtterance) {
+        let outputID = ObjectIdentifier(output)
+        let utteranceID = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            self?.receive(update, output: outputID, utterance: utteranceID)
+        }
     }
 
     nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-        Self.logger.info("Native system speech playback started")
+        deliver(.playing, from: synthesizer, utterance: utterance)
+    }
+
+    nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        deliver(.idle, from: synthesizer, utterance: utterance)
+    }
+
+    nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        deliver(.idle, from: synthesizer, utterance: utterance)
     }
 }
