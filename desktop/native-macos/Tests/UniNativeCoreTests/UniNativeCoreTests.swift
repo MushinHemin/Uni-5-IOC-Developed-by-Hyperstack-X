@@ -84,6 +84,75 @@ struct UniNativeCoreTests {
         #expect(!UniEditorMarkup.encode(assets).contains("example.org"))
     }
 
+    @Test
+    func testReadAloudUsesOnlyTextBody() throws {
+        func decodeMessage(type: String, content: String, recalled: Bool = false) throws -> UniMessage {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "id": "sample", "roomId": "room", "userId": "peer", "username": "Alpha", "timestamp": "",
+                "type": type, "content": content, "recalled": recalled
+            ])
+            return try JSONDecoder().decode(UniMessage.self, from: data)
+        }
+        let quoted = "> 引用 Alpha: 上一条\n\n读这段 🗨️"
+        #expect(try decodeMessage(type: "text", content: quoted).readAloudText == "读这段 🗨️")
+        #expect(try decodeMessage(type: "text", content: "普通文本").readAloudText == "普通文本")
+        #expect(try decodeMessage(type: "text", content: "> 引用 残缺").readAloudText == "> 引用 残缺")
+        #expect(try decodeMessage(type: "text", content: "", recalled: false).readAloudText == nil)
+        #expect(try decodeMessage(type: "text", content: quoted, recalled: true).readAloudText == nil)
+        for type in ["image", "voice", "sticker", "recalled", "call"] {
+            #expect(try decodeMessage(type: type, content: "不可朗读").readAloudText == nil)
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"] != nil))
+    @MainActor
+    func testTypingFollowsCurrentRoomAndComposerLifecycle() async throws {
+        let address = try #require(ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"])
+        let endpoint = try ServerAddress(address)
+        try #require(endpoint.url.host == "127.0.0.1" && endpoint.url.scheme == "http")
+        let a = ChatSession()
+        let b = ChatSession()
+        defer { a.logOut(); b.logOut() }
+        a.register(address: address, account: "typing_a", password: "Typing-Fixture-Password", nickname: "Typing A", remember: false)
+        b.register(address: address, account: "typing_b", password: "Typing-Fixture-Password", nickname: "Typing B", remember: false)
+        try await eventually("registered isolated typing peers") {
+            a.targets.contains { $0.serverID == b.user?.id } && b.targets.contains { $0.serverID == a.user?.id }
+        }
+        a.open(try #require(a.targets.first { $0.serverID == "club-91" }))
+        b.open(try #require(b.targets.first { $0.serverID == "club-91" }))
+        try await eventually("both peers are in the group") { a.room?.id == "club-91" && b.room?.id == "club-91" }
+
+        a.updateTyping(for: "正在编辑")
+        try await eventually("peer typing delivered") { b.typingText == "Typing A 正在输入..." }
+        #expect(a.typingText == nil)
+        a.updateTyping(for: " \n")
+        try await eventually("empty composer clears peer typing") { b.typingText == nil }
+        a.updateTyping(for: "暂不发送")
+        try await eventually("new editing resumes the indicator") { b.typingText != nil }
+        try await eventually("idle timeout clears peer typing") { b.typingText == nil }
+
+        a.updateTyping(for: "准备发送")
+        try await eventually("typing before send") { b.typingText != nil }
+        var confirmed = false
+        a.send("Convergence typing send") { if case .confirmed = $0 { confirmed = true } }
+        try await eventually("confirmed send clears peer typing") {
+            confirmed && b.messages.last?.text == "Convergence typing send" && b.typingText == nil
+        }
+
+        a.updateTyping(for: "准备切换到私聊")
+        try await eventually("typing before room switch") { b.typingText != nil }
+        a.open(try #require(a.targets.first { $0.serverID == b.user?.id }))
+        try await eventually("switch removes the group indicator") {
+            a.room?.id.hasPrefix("dm:") == true && b.typingText == nil
+        }
+        b.open(try #require(b.targets.first { $0.serverID == a.user?.id }))
+        try await eventually("both peers in their private thread") { a.room?.id != nil && a.room?.id == b.room?.id }
+        b.updateTyping(for: "私聊正在输入")
+        try await eventually("typing is visible in the private thread") { a.typingText == "Typing B 正在输入..." }
+        b.leave()
+        try await eventually("leaving clears typing") { a.typingText == nil && b.typingText == nil }
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["UNI_TEST_ENDPOINT"] != nil))
     @MainActor
     func testLiveLoginGroupsPrivateMessagesAndHistory() async throws {

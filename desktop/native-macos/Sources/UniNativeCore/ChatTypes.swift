@@ -45,6 +45,14 @@ public struct UniMessage: Decodable, Identifiable, Sendable {
         type == "voice" && recalled != true ? content : nil
     }
 
+    public var readAloudText: String? {
+        guard type == "text", recalled != true, let content else { return nil }
+        let quoteHeader = #"^> 引用 [^:]{1,40}: [^\n]{1,160}\n\n"#
+        let body = content.range(of: quoteHeader, options: .regularExpression)
+            .map { String(content[$0.upperBound...]) } ?? content
+        return body.isEmpty ? nil : body
+    }
+
     public var text: String {
         if recalled == true || type == "recalled" { return "消息已撤回" }
         switch type {

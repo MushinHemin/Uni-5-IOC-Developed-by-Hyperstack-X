@@ -46,6 +46,12 @@ public final class ChatSession: ObservableObject {
     private var adminTimeout: Task<Void, Never>?
     @Published public private(set) var searchResults: SearchResults?
     @Published public private(set) var roomActivity: String?
+    @Published public private(set) var typingUsers: [String] = []
+    public var typingText: String? {
+        guard let first = typingUsers.first else { return nil }
+        if typingUsers.count == 1 { return "\(first) 正在输入..." }
+        return "\(typingUsers.prefix(2).joined(separator: "、")) 等 \(typingUsers.count) 人正在输入..."
+    }
     @Published public private(set) var canLoadOlder = false
     @Published public private(set) var isLoadingOlder = false
     @Published public private(set) var latencyMilliseconds: Int?
@@ -85,6 +91,12 @@ public final class ChatSession: ObservableObject {
         let error: String?
     }
 
+    private struct TypingEvent: Decodable {
+        let username: String
+        let isTyping: Bool
+        let roomId: String
+    }
+
     private struct OutgoingMessage {
         let key = UUID().uuidString
         let event: String
@@ -96,6 +108,7 @@ public final class ChatSession: ObservableObject {
     private var unconfirmedMessages: [String: OutgoingMessage] = [:]
     private var activeMessage: (roomID: String, message: OutgoingMessage)?
     private var roomDrafts: [String: String] = [:]
+    private var typingIdleTask: Task<Void, Never>?
 
     private var transport: UniSocket?
     private var deadline: Task<Void, Never>?
@@ -350,6 +363,7 @@ public final class ChatSession: ObservableObject {
             return
         }
         chatNotice = nil
+        stopTyping()
         selection = nil
         isOpening = true
         creatingRoom = true
@@ -418,6 +432,7 @@ public final class ChatSession: ObservableObject {
 
     public func leave() {
         guard !isOpening, !isSending, room != nil else { return }
+        resetTyping()
         selection = nil
         room = nil
         replaceMessages([])
@@ -667,6 +682,7 @@ public final class ChatSession: ObservableObject {
 
     public func open(_ target: ChatTarget) {
         guard user != nil, !isOpening, !isSending, targets.contains(where: { $0.id == target.id }) else { return }
+        resetTyping()
         selection = target
         roomActivity = nil
         canLoadOlder = false
@@ -721,6 +737,33 @@ public final class ChatSession: ObservableObject {
         roomDrafts[roomID] = text.isEmpty ? nil : String(text.prefix(4_000))
     }
 
+    public func updateTyping(for text: String) {
+        guard user != nil, room != nil, connectionStatus == .connected, !isOpening else { return }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            stopTyping()
+            return
+        }
+        typingIdleTask?.cancel()
+        transport?.send("typing", payload: true)
+        typingIdleTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(1_800)) }
+            catch { return }
+            self?.stopTyping()
+        }
+    }
+
+    private func stopTyping() {
+        guard let typingIdleTask else { return }
+        typingIdleTask.cancel()
+        self.typingIdleTask = nil
+        if room != nil { transport?.send("typing", payload: false) }
+    }
+
+    private func resetTyping() {
+        stopTyping()
+        if !typingUsers.isEmpty { typingUsers.removeAll() }
+    }
+
     public func retryUnconfirmed(completion: @escaping (SendResult) -> Void) {
         guard let room, let message = unconfirmedMessages[room.id] else { return }
         submit(message, completion: completion)
@@ -759,6 +802,7 @@ public final class ChatSession: ObservableObject {
             completion(.rejected)
             return
         }
+        stopTyping()
         isSending = true
         chatNotice = nil
         self.completion = completion
@@ -974,6 +1018,14 @@ public final class ChatSession: ObservableObject {
             if let message: UniMessage = decode(payload) {
                 receiveMessage(.message(message, recalled: name == "message recalled"), currentUser: currentUser)
             }
+        case "typing":
+            guard let event: TypingEvent = decode(payload), event.roomId == room?.id,
+                  !event.username.isEmpty, event.username != currentUser.name else { return }
+            if let index = typingUsers.firstIndex(of: event.username) {
+                if !event.isTyping { typingUsers.remove(at: index) }
+            } else if event.isTyping {
+                typingUsers.append(event.username)
+            }
         case "system":
             guard let room, dataValue("roomId", in: payload) as? String == room.id,
                   let name = dataValue("username", in: payload) as? String,
@@ -989,6 +1041,7 @@ public final class ChatSession: ObservableObject {
             let data = payload as? [String: Any]
             if let room, data?["roomId"] as? String == room.id {
                 if isSending { finishSend(.uncertain) }
+                resetTyping()
                 selection = nil
                 self.room = nil
                 replaceMessages([])
@@ -1024,6 +1077,7 @@ public final class ChatSession: ObservableObject {
                 return
             }
             deadline?.cancel()
+            resetTyping()
             room = joined.room
             replaceMessages(joined.messages)
             if uncertainSend {
@@ -1052,6 +1106,8 @@ public final class ChatSession: ObservableObject {
             if let index = messageIndex.position(of: message.id) {
                 messages[index] = message
             } else if !recalled, messageIndex.append(message.id) {
+                let name = message.displayName ?? message.username
+                if let index = typingUsers.firstIndex(of: name) { typingUsers.remove(at: index) }
                 latestLiveMessageID = message.id
                 messages.append(message)
             }
@@ -1211,6 +1267,7 @@ public final class ChatSession: ObservableObject {
 
     private func disconnect(notice: String?, preservingRecovery: Bool = false) {
         connectionGeneration += 1
+        resetTyping()
         supportsCalls = false
         callEvents.send(.disconnected(recoverable: preservingRecovery))
         for id in Array(callRequests.keys) { completeCallRequest(id, with: .failure(CallTransportError.offline)) }

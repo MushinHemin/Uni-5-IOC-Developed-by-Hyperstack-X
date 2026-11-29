@@ -187,9 +187,10 @@ final class UniSocket {
         do {
             guard ready, !stopped else { throw WireError.closed }
             let frame = try SocketWire.event(name, payload: payload, ack: ack)
-            Task { [weak self, socket] in
-                do { try await socket.send(.string(frame)) }
-                catch { self?.fail(error) }
+            // Enqueue related events in call order, such as typing=false before a room switch.
+            socket.send(.string(frame)) { [weak self] error in
+                guard let error else { return }
+                Task { @MainActor in self?.fail(error) }
             }
         } catch {
             fail(error)

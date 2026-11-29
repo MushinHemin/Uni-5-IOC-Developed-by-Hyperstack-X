@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import UniNativeCore
 import UniAudioCore
@@ -13,6 +14,7 @@ struct NapaChat: View {
     let requestedMessage: String?
     let callInUse: Bool
     @ObservedObject var voice: UniVoiceSession
+    @StateObject private var readAloud = NapaMessageSpeech()
     let leave: (NapaPage) -> Void
     @NapaState private var draft = ""
     @NapaState private var lastVisible: String?
@@ -44,6 +46,13 @@ struct NapaChat: View {
                     header
                     NapaRule()
                     thread
+                    if let typing = session.typingText {
+                        Text(typing)
+                            .font(.system(size: 13)).foregroundStyle(style.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 22).padding(.bottom, 10)
+                            .accessibilityAddTraits(.updatesFrequently)
+                    }
                     if let notice = attachmentNotice ?? voice.notice ?? searchNotice ?? session.chatNotice {
                         Text(notice).font(.system(size: 13)).foregroundStyle(style.danger)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
@@ -61,7 +70,10 @@ struct NapaChat: View {
         .onAppear {
             if let roomID = session.room?.id { draft = session.draft(in: roomID) }
         }
-        .onDisappear { voice.reset() }
+        .onDisappear {
+            voice.reset()
+            readAloud.stop()
+        }
         .onChange(of: session.room?.id) { _, roomID in
             draft = roomID.map(session.draft(in:)) ?? ""
             pendingNew = false
@@ -69,6 +81,7 @@ struct NapaChat: View {
             attachments = []
             viewingImage = nil
             voice.reset()
+            readAloud.stop()
             attachmentNotice = nil
         }
         .onChange(of: phase) { _, _ in markVisibleRead() }
@@ -427,6 +440,11 @@ struct NapaChat: View {
         .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
         .contextMenu {
             Button("回复并引用") { quoted = message }
+            if let text = message.readAloudText {
+                Button { readAloud.speak(text) } label: {
+                    Label("朗读", systemImage: "speaker.wave.2")
+                }
+            }
             Menu("消息操作") {
                 Button("复制文字") { copy(message.text) }
                 if mine && message.recalled != true {
@@ -496,7 +514,7 @@ struct NapaChat: View {
                 .font(.system(size: 13)).padding(8).napaField(radius: 10)
             }
             HStack(alignment: .bottom, spacing: 10) {
-                NapaMention(users: orderedUsers.filter { $0.id != session.user?.id }) { updateDraft(draft + "@\($0) ") }
+                NapaMention(users: orderedUsers.filter { $0.id != session.user?.id }) { editDraft(draft + "@\($0) ") }
                 Button { selectingFile = true } label: { NapaIcon(name: "photo").frame(width: 40, height: 40) }
                     .buttonStyle(.plain).napaGlass(.compact, radius: 20)
                     .help("添加图片").accessibilityLabel("添加图片").disabled(session.isSending)
@@ -519,7 +537,7 @@ struct NapaChat: View {
                     .help("表情包").accessibilityLabel("表情包").disabled(session.isSending)
                     .popover(isPresented: $showingStickers, arrowEdge: .bottom) {
                         AuroraStickerPicker(session: session, insertEmoji: { value in
-                            updateDraft(draft + value)
+                            editDraft(draft + value)
                             showingStickers = false
                         }, send: { sticker in
                             session.sendSticker(sticker) { result in
@@ -534,7 +552,7 @@ struct NapaChat: View {
                             .font(.system(size: 16)).foregroundStyle(style.placeholder)
                             .padding(.leading, 13).padding(.top, 13).allowsHitTesting(false)
                     }
-                    NapaMultiline(text: Binding(get: { draft }, set: updateDraft), active: !session.isSending, onSubmit: send, pasteImage: pasteFromClipboard)
+                    NapaMultiline(text: Binding(get: { draft }, set: editDraft), active: !session.isSending, onSubmit: send, pasteImage: pasteFromClipboard)
                         .padding(.horizontal, 9).padding(.vertical, 8)
                 }
                 .frame(height: 64).frame(maxWidth: .infinity).napaField(radius: 16)
@@ -630,6 +648,11 @@ struct NapaChat: View {
         if let roomID = session.room?.id { session.setDraft(text, in: roomID) }
     }
 
+    private func editDraft(_ text: String) {
+        updateDraft(text)
+        session.updateTyping(for: text)
+    }
+
     private func send() {
         guard !voice.isRecording, !session.isSending else { return }
         if let clip = voice.clip {
@@ -674,6 +697,28 @@ struct NapaChat: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+@MainActor
+private final class NapaMessageSpeech: ObservableObject {
+    private var synthesizer: AVSpeechSynthesizer?
+    private var availableAt = ContinuousClock.now
+
+    func speak(_ text: String) {
+        let now = ContinuousClock.now
+        guard now >= availableAt else { return }
+        availableAt = now + .milliseconds(2_200)
+        let output = synthesizer ?? AVSpeechSynthesizer()
+        synthesizer = output
+        output.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+        output.speak(utterance)
+    }
+
+    func stop() {
+        synthesizer?.stopSpeaking(at: .immediate)
     }
 }
 
