@@ -1,4 +1,5 @@
 import SwiftUI
+import UniGlassEngine
 import UniNativeCore
 
 struct NapaHome: View {
@@ -7,7 +8,7 @@ struct NapaHome: View {
     @ObservedObject var session: ChatSession
     let actions: NapaActions
     let size: CGSize
-    @NapaState private var entered = Date()
+    @NapaState private var entered = ContinuousClock.now
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,7 +24,7 @@ struct NapaHome: View {
                         ScrollView { VStack(spacing: 12) { destinations(height: 150) } }
                     }
                     status.napaEntrance(.homeCard, start: style.classic ? nil : entered,
-                                        delay: NapaTokens.Home.entranceInterval * 3)
+                                        delay: NapaTokens.Home.entranceInterval * 3, evidenceID: "home-status")
                 }
                 .padding(18)
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -135,7 +136,9 @@ struct NapaHome: View {
         NapaDestination(title: title, icon: icon, note: description, tags: tags,
                         radius: NapaTokens.cardRadius(viewport: viewport.width), compact: height != nil) { actions.navigate(page) }
             .frame(height: height)
-            .napaEntrance(.homeCard, start: entered, delay: Double(index) * NapaTokens.Home.entranceInterval)
+            .napaEntrance(.homeCard, start: entered, delay: Double(index) * NapaTokens.Home.entranceInterval,
+                          evidenceID: "home-card-\(index)")
+            .convergenceTarget(index == 0 ? "home-chat" : nil)
     }
 
     private var status: some View {
@@ -331,6 +334,7 @@ struct NapaLobby: View {
                 NapaHeading(title: "聊天", subtitle: "\(session.user?.name ?? "")，选择一个聊天组或在线用户")
                 NapaToolSet(session: session, actions: actions, labels: size.width > 850)
                 NapaIconButton(icon: "home", title: "首页", showTitle: size.width > 850) { actions.navigate(.home) }
+                    .convergenceTarget("lobby-home")
                 NapaIconButton(icon: "switch", title: "切换用户", showTitle: size.width > 850, action: actions.switchAccount)
                 Button("刷新", action: session.refreshLobby).buttonStyle(NapaButtonStyle())
             }
@@ -396,6 +400,7 @@ struct NapaLobby: View {
             .contentShape(RoundedRectangle(cornerRadius: 24))
         }
         .buttonStyle(.plain)
+        .convergenceTarget(target.serverID == "club-91" ? "group" : nil)
         .contextMenu {
             if target.kind == .person { Button("查看用户主页") { actions.profile(target.serverID) } }
             Button("打开会话") { actions.openChat(target) }

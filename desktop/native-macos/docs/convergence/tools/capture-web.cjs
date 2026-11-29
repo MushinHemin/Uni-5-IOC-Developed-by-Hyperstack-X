@@ -2,15 +2,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const endpoint = new URL(process.env.UNI_QA_ORIGIN);
-if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1' ||
-    !endpoint.port || endpoint.port === '3200') {
-  throw new Error('A separate Uni fixture on a loopback port is required.');
-}
+const { configuration } = require('./studio-config.cjs');
+const { endpoint, output, viewport, theme } = configuration(process.argv[2]);
 const { webkit } = require(process.env.UNI_PLAYWRIGHT_MODULE || 'playwright');
-const output = path.resolve(process.argv[2]);
-const viewport = { width: Number(process.env.UNI_QA_WIDTH || 1180), height: Number(process.env.UNI_QA_HEIGHT || 740) };
-const theme = process.env.UNI_QA_THEME || 'light';
 fs.mkdirSync(output, { recursive: true });
 const shots = [];
 const account = 'native_alpha';

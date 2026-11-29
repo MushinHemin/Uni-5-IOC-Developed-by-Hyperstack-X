@@ -22,6 +22,7 @@ enum NapaTokens {
         static let width: CGFloat = 420
         static let tabHeight: CGFloat = 38
         static let formGap: CGFloat = 10
+        static let connectionGap: CGFloat = 13
         static let fieldPadding: CGFloat = 12
         static let titleSize: CGFloat = 22
         static let titleGap: CGFloat = 8
@@ -56,17 +57,24 @@ enum NapaTokens {
 private struct NapaEntrance: ViewModifier {
     @Environment(\.napa) private var style
     let entrance: UniMotion.WebEntrance
-    let start: Date?
+    let start: ContinuousClock.Instant?
     let delay: Double
     let anchor: UnitPoint
-    @NapaState private var finished: Date?
+    let evidenceID: String?
+    @NapaState private var finished: ContinuousClock.Instant?
 
     func body(content: Content) -> some View {
         let active = !style.reduceMotion && start != nil && start != finished
         let speed = style.motion.speed
-        TimelineView(.animation(paused: !active)) { context in
-            let elapsed = active ? (context.date.timeIntervalSince(start ?? context.date) * speed - delay) : entrance.duration
+        TimelineView(.animation(paused: !active)) { _ in
+            let now = ContinuousClock.now
+            let duration = start.map { $0.duration(to: now).components }
+            let age = duration.map { Double($0.seconds) + Double($0.attoseconds) / 1e18 } ?? 0
+            let elapsed = active ? age * speed - delay : entrance.duration
             let frame = entrance.sample(elapsed: elapsed)
+            #if UNI_CONVERGENCE_STUDIO
+            let _ = ConvergenceStudio.shared.recordSample(evidenceID, frame: frame, active: active, elapsed: elapsed)
+            #endif
             content
                 .scaleEffect(frame.scale, anchor: anchor)
                 .offset(y: frame.y)
@@ -74,8 +82,8 @@ private struct NapaEntrance: ViewModifier {
         }
         .task(id: active ? start : nil) {
             guard active, let start else { return }
-            let remaining = (delay + entrance.duration) / speed + start.timeIntervalSinceNow
-            do { try await Task.sleep(for: .seconds(max(0, remaining))) }
+            let deadline = start.advanced(by: .seconds((delay + entrance.duration) / speed))
+            do { try await Task.sleep(until: deadline, clock: .continuous) }
             catch { return }
             finished = start
         }
@@ -83,8 +91,8 @@ private struct NapaEntrance: ViewModifier {
 }
 
 extension View {
-    func napaEntrance(_ entrance: UniMotion.WebEntrance, start: Date?, delay: Double = 0,
-                      anchor: UnitPoint = .center) -> some View {
-        modifier(NapaEntrance(entrance: entrance, start: start, delay: delay, anchor: anchor))
+    func napaEntrance(_ entrance: UniMotion.WebEntrance, start: ContinuousClock.Instant?, delay: Double = 0,
+                      anchor: UnitPoint = .center, evidenceID: String? = nil) -> some View {
+        modifier(NapaEntrance(entrance: entrance, start: start, delay: delay, anchor: anchor, evidenceID: evidenceID))
     }
 }

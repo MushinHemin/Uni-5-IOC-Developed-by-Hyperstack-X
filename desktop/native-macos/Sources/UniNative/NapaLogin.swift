@@ -20,7 +20,7 @@ struct NapaLogin: View {
 
     private enum Field: Hashable { case account, password, nickname }
     @FocusState private var focus: Field?
-    @NapaState private var switchStart = Date()
+    @NapaState private var switchStart = ContinuousClock.now
     @NapaState private var fieldNotice: String?
 
     var body: some View {
@@ -32,7 +32,7 @@ struct NapaLogin: View {
     }
 
     private var loginContent: some View {
-        VStack(spacing: 13) {
+        NapaAuthStack(spacing: NapaTokens.Auth.connectionGap) {
             panel
             connectionControls
         }
@@ -44,7 +44,7 @@ struct NapaLogin: View {
             HStack(spacing: 8) {
                 Spacer()
                 NapaIconButton(icon: style.dark ? "sun" : "moon", title: "切换外观", action: actions.appearance)
-                NapaIconButton(icon: "settings", title: "账户与设置") { actions.show(.settings) }
+                NapaIconButton(icon: "settings", title: "账户与设置", showTitle: true) { actions.show(.settings) }
                 NapaIconButton(icon: "switch", title: "切换用户", showTitle: true, action: actions.switchAccount)
             }
             .padding(.bottom, NapaTokens.groupGap)
@@ -98,10 +98,11 @@ struct NapaLogin: View {
                     Text(isBusy ? "正在连接…" : registration ? "注册并进入" : "登录").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(NapaButtonStyle(fill: .primary, height: NapaTokens.controlHeight, radius: NapaTokens.controlHeight / 2))
+                .convergenceTarget("submit")
         }
         .disabled(isBusy)
         .onSubmit(submit)
-        .napaEntrance(.authForm, start: switchStart)
+        .napaEntrance(.authForm, start: switchStart, evidenceID: "auth-form")
     }
 
     private var connectionControls: some View {
@@ -147,12 +148,38 @@ struct NapaLogin: View {
             if !register && focus == .nickname { focus = nil }
             fieldNotice = nil
             onModeChange()
-            switchStart = Date()
+            #if UNI_CONVERGENCE_STUDIO
+            ConvergenceStudio.shared.recordState(register ? "register-selected" : "login-selected")
+            #endif
+            switchStart = ContinuousClock.now
         } label: { Text(label).frame(maxWidth: .infinity) }
         .buttonStyle(NapaButtonStyle(fill: register == registration ? .selected : .regular,
                                    height: NapaTokens.Auth.tabHeight, radius: NapaTokens.Auth.tabHeight / 2))
         .disabled(isBusy)
+        .convergenceTarget(register ? "register" : "login")
         .accessibilityAddTraits(register == registration ? .isSelected : [])
+    }
+}
+
+// Keep the shared auth panel centered, using the space below it for Native connection controls.
+private struct NapaAuthStack: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? NapaTokens.Auth.width
+        let sizes = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)) }
+        let minimumHeight = sizes.reduce(spacing) { $0 + $1.height }
+        return CGSize(width: width, height: max(proposal.height ?? 0, minimumHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widthProposal = ProposedViewSize(width: bounds.width, height: nil)
+        let panelHeight = subviews[0].sizeThatFits(widthProposal).height
+        let controlsHeight = subviews[1].sizeThatFits(widthProposal).height
+        let top = max(0, min((bounds.height - panelHeight) / 2, bounds.height - panelHeight - spacing - controlsHeight))
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.minY + top), anchor: .top, proposal: widthProposal)
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.minY + top + panelHeight + spacing),
+                          anchor: .top, proposal: widthProposal)
     }
 }
 

@@ -19,6 +19,9 @@ build_options=(--configuration "$configuration")
 if [[ "${UNI_BUILD_BENCHMARK:-0}" == 1 ]]; then
   build_options+=(--scratch-path "$project/.build/aurora-benchmark" -Xswiftc -DUNI_AURORA_BENCH)
 fi
+if [[ "${UNI_BUILD_CONVERGENCE_STUDIO:-0}" == 1 ]]; then
+  build_options+=(--scratch-path "$project/.build/convergence-studio" -Xswiftc -DUNI_CONVERGENCE_STUDIO)
+fi
 swift build --arch arm64 "${build_options[@]}" --product UniNative >&2
 bin="$(swift build --arch arm64 "${build_options[@]}" --show-bin-path)/UniNative"
 staging="$(mktemp -d "$destination/.uni-native.XXXXXX")"
@@ -57,6 +60,9 @@ codesign "${signing_options[@]}" "$framework" >&2
 install_name_tool -change '@rpath/LiveKitWebRTC.framework/LiveKitWebRTC' \
   '@loader_path/../Frameworks/LiveKitWebRTC.framework/LiveKitWebRTC' "$bundle/Contents/MacOS/UniNative"
 install -m 644 "$project/Info.plist" "$bundle/Contents/Info.plist"
+if [[ "${UNI_BUILD_CONVERGENCE_STUDIO:-0}" == 1 ]]; then
+  plutil -replace CFBundleIdentifier -string com.hyperstackx.uni.native.convergence.studio "$bundle/Contents/Info.plist"
+fi
 plutil -lint "$bundle/Contents/Info.plist" >&2
 [[ "$(lipo -archs "$bundle/Contents/MacOS/UniNative")" == arm64 ]]
 codesign "${signing_options[@]}" --entitlements "$project/UniNative.entitlements" "$bundle" >&2

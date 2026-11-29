@@ -6,7 +6,7 @@ struct NapaMessageMenu {
     var kind: Kind
     let messageID: String
     let source: CGPoint
-    var started = Date()
+    var started = ContinuousClock.now
 
     func origin(in viewport: CGSize, size: CGSize) -> CGPoint {
         let reaction = kind == .reaction
@@ -115,6 +115,9 @@ struct NapaMenuEscape: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, event.window === window,
                       event.keyCode == 53 else { return event }
+                #if UNI_CONVERGENCE_STUDIO
+                ConvergenceStudio.shared.recordEscape(event)
+                #endif
                 self.dismiss?()
                 return nil
             }

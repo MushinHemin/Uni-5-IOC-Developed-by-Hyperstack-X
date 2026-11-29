@@ -444,6 +444,7 @@ struct NapaChat: View {
         }
         .overlay(shape.strokeBorder(style.line.opacity(0.55), lineWidth: 1).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+        .convergenceTarget(message.id == "aurora:群聊:939" ? "message" : nil)
         .overlay {
             if message.recalled != true {
                 GeometryReader { geometry in
@@ -487,7 +488,9 @@ struct NapaChat: View {
                 }
                 .frame(width: width, height: height, alignment: .topLeading)
                 .napaGlass(.overlay, radius: menu.kind == .reaction ? 25 : NapaTokens.controlRadius)
-                .napaEntrance(.menu, start: menu.started, anchor: menu.kind == .reaction ? .center : .topLeading)
+                .napaEntrance(.menu, start: menu.started, anchor: menu.kind == .reaction ? .center : .topLeading,
+                              evidenceID: menu.kind == .reaction ? "reaction" : "message-menu")
+                .convergenceLifecycle(menu.kind == .reaction ? "reaction" : "message-menu")
                 .offset(x: origin.x, y: origin.y)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(menu.kind == .reaction ? "选择 Reaction" : "消息菜单")
@@ -842,6 +845,7 @@ private struct NapaReactions: View {
                 .buttonStyle(.plain).accessibilityLabel("添加 Reaction")
             }
             .frame(width: 30, height: 27)
+            .convergenceTarget(message.id == "aurora:群聊:939" ? "reaction" : nil)
         }
     }
 }

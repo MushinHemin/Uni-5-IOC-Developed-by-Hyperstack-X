@@ -295,6 +295,28 @@ struct NapaWindow: View {
         #if DEBUG
         await driveVisualFixture()
         #endif
+        #if UNI_CONVERGENCE_STUDIO
+        let env = ProcessInfo.processInfo.environment
+        if let origin = env["UNI_STUDIO_ORIGIN"], let endpoint = try? ServerAddress(origin),
+           endpoint.url.host == "127.0.0.1", endpoint.url.scheme == "http",
+           let port = endpoint.url.port, port > 1023, port != 3200,
+           let path = env["UNI_STUDIO_OUTPUT"],
+           let testAccount = env["UNI_STUDIO_ACCOUNT"], !testAccount.isEmpty,
+           let testPassword = env["UNI_STUDIO_PASSWORD"], !testPassword.isEmpty {
+            let appearance = env["UNI_STUDIO_THEME"] == "dark" ? "dark" : "light"
+            let width = max(720, min(1600, Int(env["UNI_STUDIO_WIDTH"] ?? "") ?? 1180))
+            let height = max(500, min(1000, Int(env["UNI_STUDIO_HEIGHT"] ?? "") ?? 740))
+            transientTheme = appearance == "dark" ? .dark : .light
+            customServer = endpoint.origin
+            account = ""
+            await ConvergenceStudio.shared.run(folder: URL(fileURLWithPath: path), width: width, height: height, theme: appearance) {
+                account = testAccount
+                try? await Task.sleep(for: .milliseconds(120))
+                password = testPassword
+                remember = false
+            }
+        }
+        #endif
         #if UNI_AURORA_BENCH
         if AuroraBenchmark.requested {
             transientTheme = .light
@@ -339,6 +361,9 @@ struct NapaWindow: View {
                         .padding(.top, 39)
                         .transition(style.motion.callPanel).zIndex(6)
                 }
+                #if UNI_CONVERGENCE_STUDIO
+                StudioClockMarker().zIndex(20)
+                #endif
             }
             .coordinateSpace(name: "NapaStage")
             .environment(\.napaSize, proxy.size)
@@ -404,6 +429,9 @@ struct NapaWindow: View {
 
     private func navigate(_ next: NapaPage) {
         if page == next { return }
+        #if UNI_CONVERGENCE_STUDIO
+        ConvergenceStudio.shared.recordState("navigate-" + String(describing: next))
+        #endif
         if next != .forum { showcaseEditor = false }
         withAnimation(style.navigate) {
             overlay = nil
